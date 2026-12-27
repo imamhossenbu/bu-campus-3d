@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=9';
+import { createWalk } from './walk.js?v=10';
 
 tellApp('start'); // every file has arrived
 
@@ -20,10 +20,28 @@ const NAME = 'বরিশাল বিশ্ববিদ্যালয়';
 await Promise.race([document.fonts.load('700 90px "Anek Bangla"', NAME + ' গেট নম্বর ১২৩ BARISHAL'), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
 
 const canvas = $('view');
+/** Soft shadows need the GPU to compare depths while reading a texture. Where that is broken the whole campus turns dark, so try it on one pixel. */
+function comparesDepth() {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const gl = c.getContext('webgl2');
+  if (!gl) return false;
+  const part = (type, src) => { const q = gl.createShader(type); gl.shaderSource(q, '#version 300 es\nprecision highp float;precision highp sampler2DShadow;' + src); gl.compileShader(q); return q; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, part(gl.VERTEX_SHADER, 'void main(){gl_Position=vec4(0,0,0,1);gl_PointSize=4.;}'));
+  gl.attachShader(prog, part(gl.FRAGMENT_SHADER, 'uniform sampler2DShadow m;out vec4 o;void main(){o=vec4(texture(m,vec3(.5,.5,.25)),texture(m,vec3(.5,.5,.75)),0,1);}'));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT32F, 1, 1, 0, gl.DEPTH_COMPONENT, gl.FLOAT, new Float32Array([0.5]));
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.drawArrays(gl.POINTS, 0, 1);
+  const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return px[0] > 200 && px[1] < 50; // nearer than the stored depth: lit; farther: in shadow
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = comparesDepth() ? THREE.PCFShadowMap : THREE.BasicShadowMap;
 renderer.shadowMap.autoUpdate = false; // nothing moves, so shadows are drawn once
 renderer.shadowMap.needsUpdate = true;
 
