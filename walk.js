@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = (id) => document.getElementById(id);
 const START = [45.4, 191.4]; // on Bhola Road, just outside gate 1
-const TOUR = ['বাস ডিপো', 'শহীদ মিনার', 'সুফিয়া কামাল চত্বর', 'শিক্ষক কোয়ার্টার', 'মুক্তমঞ্চ', 'একতলা ক্লাসরুম', 'ভিসির বাসভবন', 'গেট নম্বর ৩ (প্রধান গেট)', 'পতাকা চত্বর', 'কেন্দ্রীয় লাইব্রেরি', 'গেট নম্বর ১'];
+const TOUR = ['বাস ডিপো', 'শহীদ মিনার', 'সুফিয়া কামাল চত্বর', 'শিক্ষক কোয়ার্টার', 'মুক্তমঞ্চ', 'একতলা ক্লাসরুম', 'ভিসির বাসভবন', 'গেট নম্বর ৩ (প্রধান গেট)', 'পতাকা চত্বর', 'কেন্দ্রীয় লাইব্রেরি ও মেডিকেল সেন্টার', 'গেট নম্বর ১'];
 const HAZE = 0xd3e0e6;
 
 export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas, turf, G, chunks, places, blocks, inside, paint, phone, still }) {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=5';
+import { createWalk } from './walk.js?v=6';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
