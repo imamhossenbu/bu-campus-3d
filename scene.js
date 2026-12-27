@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=7';
+import { createWalk } from './walk.js?v=8';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
@@ -907,4 +907,5 @@ function frame(t) {
 requestAnimationFrame(frame);
 document.fonts.ready.then(() => { places.forEach((pl) => (pl.w = 0)); dirty = true; });
 $('wait').hidden = true;
+tellApp('ready');
 window.campus3d = { walk, renderer, scene, camera, controls, places, choose, setFlat, home, redraw: () => (dirty = true) };

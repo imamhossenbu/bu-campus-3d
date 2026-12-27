@@ -63,9 +63,11 @@ footer a{color:inherit}
 #wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#a9c98a;font-size:20px;font-weight:600}
 #wait[hidden]{display:none}
 @media(max-width:600px){.walking #legs{right:10px;bottom:62px}.walking #stick{left:14px;bottom:122px;width:104px;height:104px}.seg button{padding:0 8px}footer{white-space:normal}#zoom,#card{bottom:56px}header{left:10px;right:10px;top:10px;gap:8px}select{flex:1;max-width:none;order:3;flex-basis:100%}h1{font-size:16px}.lb b{font-size:13px;padding:2px 7px 1px}#zoom{right:10px}#card{left:10px}}
+.in-app h1{display:none}
 </style>
 </head>
 <body>
+<script>/* inside the BU app: the app shows its own title and loading screen */const tellApp=(m)=>window.CampusApp?.postMessage(m);if(new URLSearchParams(location.search).has('app'))document.documentElement.classList.add('in-app')</script>
 <canvas id="view" tabindex="0" aria-label="ক্যাম্পাসের 3D ম্যাপ। টেনে সরান, দুই আঙুলে ঘোরান ও জুম করুন।"></canvas>
 <div id="labels"></div>
 <header>
@@ -88,8 +90,8 @@ footer a{color:inherit}
 <footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · গাছ ও মাঠ: Esri World Imagery দেখে</footer>
 <div id="wait">ক্যাম্পাস সাজানো হচ্ছে…</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
-<script>addEventListener('error',()=>{const w=document.getElementById('wait');if(!w.hidden)w.textContent='3D ম্যাপ লোড করা যায়নি। ইন্টারনেট দেখে আবার খুলুন।'},true)</script>
-<script src="campus-data.js?v=7"></script>
-<script type="module" src="scene.js?v=7"></script>
+<script>addEventListener('error',()=>{const w=document.getElementById('wait');if(w.hidden)return;w.textContent='3D ম্যাপ লোড করা যায়নি। ইন্টারনেট দেখে আবার খুলুন।';tellApp('failed')},true)</script>
+<script src="campus-data.js?v=8"></script>
+<script type="module" src="scene.js?v=8"></script>
 </body>
 </html>
