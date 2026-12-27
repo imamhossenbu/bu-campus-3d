@@ -249,16 +249,16 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   }
 
   // ---------------------------------------------------------------- moving
-  let on = false, auto = true, eyes = false, fast = false, yaw = 0, pitch = 0.1, looked = 0, last = 0, speed = 0, goal = null, path = [], wait = 0, tour = 0, slow = 0, ratio = renderer.getPixelRatio(), face = null, reach = 4.2;
+  let on = false, auto = true, eyes = false, fast = false, yaw = 0, pitch = 0.1, looked = 0, last = 0, speed = 0, goal = null, path = [], wait = 0, tour = 0, slow = 0, ratio = renderer.getPixelRatio(), face = null, reach = 4.2, told = 0, touring = false;
   const stick = { x: 0, y: 0 }, keys = new Set(), before = {};
   const say = (t) => { $('trip').textContent = t; };
-  function head(pl) { goal = pl; path = routeTo(pl); wait = 0; face = null; say(`যাচ্ছে: ${pl.name}`); }
-  const nextStop = () => { const pl = places.find((p) => p.name === TOUR[tour % TOUR.length]); tour++; if (pl) head(pl); };
+  function head(pl, onTour = false) { touring = onTour; told = 0; goal = pl; path = routeTo(pl); wait = 0; face = null; say(`যাচ্ছে: ${pl.name}`); }
+  const nextStop = () => { const pl = places.find((p) => p.name === TOUR[tour % TOUR.length]); tour++; if (pl) head(pl, true); };
   function setAuto(v) {
     auto = v;
     $('auto').setAttribute('aria-pressed', v);
     $('auto').textContent = v ? 'থামান' : 'নিজে হাঁটুক';
-    if (v) goal ? head(goal) : nextStop(); else say(phone ? 'গোল বোতাম টেনে হাঁটুন' : 'তীর চিহ্ন বা WASD দিয়ে হাঁটুন');
+    if (v) goal ? head(goal, touring) : nextStop(); else say(phone ? 'গোল বোতাম টেনে হাঁটুন' : 'তীর চিহ্ন বা WASD দিয়ে হাঁটুন');
   }
   // names of the nearest places the walker can really see: nothing stands in between
   const walls = D.buildings.map(({ p }) => p), step = 2;
@@ -288,12 +288,15 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
       if (auto) setAuto(false);
       dir = yaw + Math.atan2(-mx, my); want = top * Math.min(1, m);
     } else if (auto) {
+      if (told > 0 && (told -= dt) <= 0 && goal && wait <= 0) say(`যাচ্ছে: ${goal.name}`);
       if (wait > 0) { wait -= dt; if (face !== null) dir = face; if (wait <= 0) nextStop(); }
       else {
         while (path.length > 1 && Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z) < 2.4) path.shift();
         const [x, z] = path[0] ?? [pos.x, pos.z], d = Math.hypot(x - pos.x, z - pos.z);
-        if (path.length <= 1 && d < 0.8) { wait = 4; face = goal.k === 'gate' ? dir : Math.atan2(goal.x - pos.x, goal.z - pos.z); say(`পৌঁছে গেছে: ${goal.name}`); }
-        else { dir = Math.atan2(x - pos.x, z - pos.z); want = top; }
+        if (path.length <= 1 && d < 2.4 && touring) { // on a tour: walk on without stopping
+          const name = goal.name; nextStop(); say(`পৌঁছে গেছে: ${name}`); told = 3; want = top * 0.5;
+        } else if (path.length <= 1 && d < 0.8) { wait = 4; face = goal.k === 'gate' ? dir : Math.atan2(goal.x - pos.x, goal.z - pos.z); say(`পৌঁছে গেছে: ${goal.name}`); }
+        else { dir = Math.atan2(x - pos.x, z - pos.z); want = top * Math.max(0.3, Math.cos(dir - me.root.rotation.y)); } // slower in sharp turns
       }
     }
     speed += (want - speed) * Math.min(1, dt * 8);
@@ -371,8 +374,8 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
 
   return {
     get on() { return on; }, inSight, start, stop, update,
-    goTo(pl) { auto = true; goal = pl; setAuto(true); },
+    goTo(pl) { goal = pl; touring = false; setAuto(true); },
     get state() { return { x: pos.x, z: pos.z, yaw, goal: goal?.name, left: path.length, speed, slow, ratio, nodes: nodes.length }; },
-    put(x, z, a) { pos.set(x, 0, z); yaw = me.root.rotation.y = a; if (auto && goal) head(goal); }, routeTo, blocked, setAuto,
+    put(x, z, a) { pos.set(x, 0, z); yaw = me.root.rotation.y = a; if (auto && goal) head(goal, touring); }, routeTo, blocked, setAuto,
   };
 }
