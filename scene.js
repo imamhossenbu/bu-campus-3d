@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=2';
+import { createWalk } from './walk.js?v=3';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
@@ -64,15 +64,15 @@ const bay = (draw) => tile(WALL, WALL, (g) => { g.scale(WALL / 128, WALL / 128);
 /** One bay of one floor; walls repeat it. The left edge is plain wall. */
 const wallTex = {
   acad: bay((g) => { // orange tiles, arched windows
-    g.fillStyle = '#cf7a4a'; g.fillRect(0, 0, 128, 128);
-    for (let y = 0; y < 128; y += 5) { g.fillStyle = `rgba(110,45,20,${0.05 + rnd() * 0.1})`; g.fillRect(0, y, 128, 1.5); }
-    g.fillStyle = '#b5613a'; g.fillRect(0, 0, 128, 7); g.fillStyle = '#0002'; g.fillRect(0, 7, 128, 4);
+    g.fillStyle = '#e08748'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 5) { g.fillStyle = `rgba(130,60,20,${0.02 + rnd() * 0.05})`; g.fillRect(0, y, 128, 1); }
+    g.fillStyle = '#cc7038'; g.fillRect(0, 0, 128, 7); g.fillStyle = '#0002'; g.fillRect(0, 7, 128, 4);
     const arch = (x, y, w, h) => { g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w / 2.6); g.quadraticCurveTo(x + w / 2, y - w / 5, x + w, y + w / 2.6); g.lineTo(x + w, y + h); g.closePath(); g.fill(); };
-    g.fillStyle = '#a65532'; arch(27, 26, 74, 76);
-    g.fillStyle = '#f2ece2'; arch(33, 34, 62, 64);
-    g.fillStyle = '#2f4450'; arch(37, 39, 54, 55);
-    g.fillStyle = '#6c8d97'; g.fillRect(37, 72, 54, 22);
-    g.fillStyle = '#f2ece2'; g.fillRect(62, 34, 4, 60); g.fillRect(37, 60, 54, 3);
+    g.fillStyle = '#c0672f'; arch(16, 30, 96, 68);
+    g.fillStyle = '#f2ece2'; arch(21, 37, 86, 58);
+    g.fillStyle = '#2f4450'; arch(25, 42, 78, 49);
+    g.fillStyle = '#6c8d97'; g.fillRect(25, 74, 78, 17);
+    g.fillStyle = '#f2ece2'; for (const x of [42, 62.5, 83]) g.fillRect(x, 44, 3, 47); g.fillRect(25, 63, 78, 3);
   }),
   hall: bay((g) => { // dusty pink, a window and an arched balcony in turn
     g.fillStyle = '#c07d6c'; g.fillRect(0, 0, 128, 128);
@@ -106,8 +106,8 @@ const roofTex = tile(256, 256, (g) => {
 const G = { x: -480, z: -600, w: 960, h: 1100 };
 const line = (g, p, close) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); };
 const SAND = [
-  ['#cfc199', [[-117, 21], [-60, 15], [18, 23], [21, 60], [16, 98], [-112, 102]]],
-  ['#cdbf96', [[35, -88], [128, -98], [128, -2], [40, 2]]],
+  ['#cfc199', [[-116, 22], [-83, 12], [-64, 13], [-52, 24], [-14, 16], [21, 20], [22, 90], [-12, 101], [-76, 97], [-112, 103]]],
+  ['#cdbf96', [[43, -81], [125, -97], [127, -8.6], [95, -0.2], [59.5, 2], [44, -21.7], [45, -62]]],
   ['#bd9f74', [[23, -165], [118, -203], [122, -120], [30, -97]]],
   ['#b7a578', [[222, -416], [240, -418], [248, -376], [228, -368]]],
   ['#c9bb94', [[272, -232], [300, -228], [292, -162], [274, -165]]],
@@ -115,9 +115,13 @@ const SAND = [
   ['#d3c7a4', [[-462, -532], [-312, -520], [-316, -250], [-420, -292], [-462, -300]]],
   ['#bda987', [[-192, 188], [-110, 188], [-108, 262], [-140, 268]]],
   ['#cbb894', [[-156, -18], [-113, -20], [-111, 1], [-130, 2], [-132, -9], [-156, -8]]], // paved court behind the main gate
-  ['#c3b28c', [[34, 172], [58, 168], [66, 192], [30, 206]]],
+  ['#c9bb99', [[30, 188], [52, 176], [72, 197], [38, 208]]], // forecourt of gate 1
+  ['#a48a5e', [[-165.7, -206], [-127, -223], [-107.4, -138], [-144.3, -119], [-163, -163]]], // walled plot beside the VC's residence
+  ['#a98f68', [[-90, -152], [-64, -158], [-55, -143], [-60, -136], [-84, -138]]], // yard of the classroom
+  ['#c9b79a', [[-84, -52], [-75, -66], [-66, -52], [-74, -47]]],
+  ['#b3977a', [[-10, 8], [27, 7], [28, 18], [-12, 19]]], // where the buses turn
 ];
-const roadLook = { trunk: [10, '#5d5f60'], trunk_link: [6, '#5d5f60'], residential: [5, '#a9a294'], unclassified: [4.5, '#b3a98f'], service: [5, '#c2a88c'], path: [2.2, '#c6b18c'], footway: [2.2, '#c6b18c'] };
+const roadLook = { trunk: [10, '#5d5f60'], trunk_link: [6, '#5d5f60'], residential: [5, '#a9a294'], unclassified: [4.5, '#b3a98f'], entry: [8, '#c9bb99'], service: [5, '#b8977d'], path: [2.2, '#c6b18c'], footway: [2.2, '#c6b18c'] };
 const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   g.scale(w / G.w, h / G.h);
   g.translate(-G.x, -G.z);
@@ -140,9 +144,10 @@ const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   for (const [c, p] of SAND) {
     line(g, p, true); g.fillStyle = c; g.strokeStyle = c; g.globalAlpha = 0.45; g.lineWidth = 7; g.stroke(); g.globalAlpha = 1; g.fill();
     g.save(); g.clip();
-    for (let i = 0; i < 90; i++) {
+    const turf = SAND.findIndex((q) => q[1] === p) < 2; // the two playing fields are half grass
+    for (let i = 0; i < (turf ? 420 : 90); i++) {
       const [x, y] = pick(p), [u, v] = pick(p), t = rnd();
-      g.fillStyle = pick(['rgba(135,150,80,.08)', 'rgba(255,245,215,.07)', 'rgba(130,105,70,.05)']);
+      g.fillStyle = turf ? pick(['rgba(112,142,62,.13)', 'rgba(130,152,78,.12)', 'rgba(225,212,175,.1)']) : pick(['rgba(135,150,80,.08)', 'rgba(255,245,215,.07)', 'rgba(130,105,70,.05)']);
       g.beginPath(); g.ellipse(x + (u - x) * t, y + (v - y) * t, 3 + rnd() * 14, 2 + rnd() * 8, rnd() * 3, 0, 7); g.fill();
     }
     g.restore();
@@ -161,8 +166,9 @@ const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   for (const [k, p] of D.roads) if (k === 'trunk') { line(g, p); g.stroke(); }
   g.setLineDash([]);
   // the sports court beside the bus depot
-  g.fillStyle = '#3f8f78'; g.fillRect(40, 6, 20, 14);
-  g.strokeStyle = '#fff'; g.lineWidth = 0.3; g.strokeRect(42, 8, 16, 10); line(g, [[50, 8], [50, 18]]); g.stroke(); line(g, [[42, 13], [58, 13]]); g.stroke();
+  g.fillStyle = '#b5a585'; g.fillRect(38.5, -1, 20.5, 24); g.fillStyle = '#4f9a80'; g.fillRect(40, 4, 18.5, 18);
+  g.strokeStyle = '#fff'; g.lineWidth = 0.14;
+  for (const x of [41.4, 50.2]) { g.strokeRect(x, 6, 6.6, 14); line(g, [[x, 13], [x + 6.6, 13]]); g.stroke(); line(g, [[x + 3.3, 6], [x + 3.3, 11]]); g.stroke(); line(g, [[x + 3.3, 15], [x + 3.3, 20]]); g.stroke(); }
 });
 const grain = tile(512, 512, (g) => {
   g.fillStyle = '#808080'; g.fillRect(0, 0, 512, 512);
@@ -206,8 +212,8 @@ const waterTex = tile(256, 256, (g) => {
 });
 waterTex.repeat.set(1 / 32, 1 / 32);
 const water = new THREE.Mesh(
-  mergeGeometries([...D.water.map((p) => flat(p, 0.3)), flat([...side(D.canal, 6), ...side(D.canal, -6).reverse()], 0.3)]),
-  new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.35, metalness: 0.1 }),
+  mergeGeometries([...D.water.map((p, i) => tint(flat(p, 0.3), i === D.murky ? 0xe6d2b4 : 0xd6f0a8)), tint(flat([...side(D.canal, 6), ...side(D.canal, -6).reverse()], 0.3), 0xffffff)]),
+  new THREE.MeshStandardMaterial({ map: waterTex, vertexColors: true, roughness: 0.35, metalness: 0.1 }),
 );
 water.receiveShadow = true;
 scene.add(water);
@@ -294,16 +300,16 @@ for (const b of D.buildings) {
     if (mosque) h = 9.5;
     if (b.k === 'small' || b.k === 'class') h = 4.2;
     const kind = main ? b.k : 'house';
-    const tone = main ? 0xffffff : b.k === 'villa' ? 0xf7efe0 : b.k === 'quarter' ? 0xeed9bd : b.k === 'class' ? 0xf0e2c8 : mosque ? 0xf0dcc6 : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
+    const tone = main ? 0xffffff : b.k === 'villa' ? 0xe98a5c : b.k === 'quarter' ? 0xeed9bd : b.k === 'class' ? 0xf0e2c8 : mosque ? 0xf0dcc6 : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
     walls(p, h, mosque ? 2 : b.l, kind, tone);
     roof(p, h, main ? 0xffffff : pick([0xffffff, 0xf1ece0, 0xe4e0d6]));
-    const rim = b.k === 'acad' ? 0xc2683d : b.k === 'hall' ? 0xb06f60 : mosque ? 0xefe6d8 : 0xe9e5db;
+    const rim = b.k === 'acad' ? 0xd9793f : b.k === 'villa' ? 0xdb7a4e : b.k === 'hall' ? 0xb06f60 : mosque ? 0xefe6d8 : 0xe9e5db;
     parapet(p, h - 0.1, main ? 0.4 : 0.28, main ? 1.1 : 0.7, rim);
     if (main) parapet(p, h - 0.35, 1.5, 0.4, rim);
     if (b.n || main) parapet(p, 0, 0.45, 0.55, 0x9b958a); // plinth
     const a = Math.abs(area(p));
     if (main && a > 500) {
-      for (let i = 0; i < Math.min(3, Math.floor(a / 330)); i++) { const s = spot(p, 3.4); if (s) { box(5, 3, 4.4, s[0], h, s[1], b.k === 'acad' ? 0xcf7a4a : 0xc07d6c); box(5.8, 0.35, 5.2, s[0], h + 3, s[1], rim); } }
+      for (let i = 0; i < Math.min(3, Math.floor(a / 330)); i++) { const s = spot(p, 3.4); if (s) { box(5, 3, 4.4, s[0], h, s[1], b.k === 'acad' ? 0xe08748 : 0xc07d6c); box(5.8, 0.35, 5.2, s[0], h + 3, s[1], rim); } }
       for (let i = 0; i < 4; i++) { const s = spot(p, 1.6); if (s) { tank(s[0], h, s[1]); } }
     } else if (['house', 'villa', 'quarter'].includes(b.k) && a > 60) {
       const s = spot(p, 1.5); if (s) tank(s[0], h, s[1]);
@@ -327,9 +333,9 @@ for (const [x, z] of [[-98, -16.5], [-56, -18]]) add(new THREE.ConeGeometry(6, 3
  * turn = the way the front faces (0 = south, -PI/2 = west).
  */
 const GATES = [
-  { no: '১', name: 'ভোলা রোড গেট', where: 'দক্ষিণে ভোলা রোডের পাশে', x: 41, z: 183, turn: Math.atan2(10, 25), look: 'beam', c: 8 },
-  { no: '৩', name: 'প্রধান গেট', where: 'পশ্চিমে মহাসড়কের পাশে', x: -162.5, z: -9, turn: -1.48, look: 'main' },
-  { no: '৪', name: 'ভিসি গেট', where: 'উত্তর-পশ্চিমে মহাসড়কের পাশে', x: -187, z: -92, turn: -1.15, look: 'twin', c: 7.6 },
+  { no: '১', name: 'ভোলা রোড গেট', where: 'দক্ষিণে ভোলা রোডের পাশে', x: 40, z: 183, turn: 0.46, look: 'beam', c: 8 },
+  { no: '৩', name: 'প্রধান গেট', where: 'পশ্চিমে মহাসড়কের পাশে', x: -162.9, z: -11, turn: -1.48, look: 'main' },
+  { no: '৪', name: 'ভিসি গেট', where: 'উত্তর-পশ্চিমে মহাসড়কের পাশে', x: -183, z: -94, turn: -1.24, look: 'twin', c: 7.6 },
   { no: '২', name: 'মসজিদের পরের গেট', where: 'মহাসড়কের পাশে, নতুন রাস্তার দক্ষিণ মাথায়', x: -147, z: 109, turn: -1.5, look: 'beam', c: 6, wing: 0.8 },
 ];
 const signs = [];
@@ -443,6 +449,68 @@ for (const gate of GATES) {
   blocks.push([95, 5, 5]);
   places.push({ name: 'শহীদ মিনার', x: 95, z: 5, y: 7.4, k: 'minar', l: 0, turn: -1.4, p: [[90, -1], [100, -1], [100, 11], [90, 11]] });
 }
+// ------------------------------------------------------------------ details seen in photos and from above
+const wallRun = (pts, h, c, t = 0.2) => pts.forEach((a, i) => {
+  if (!i) return;
+  const [x, z] = pts[i - 1], l = Math.hypot(a[0] - x, a[1] - z);
+  box(l + t, h, t, (x + a[0]) / 2, 0, (z + a[1]) / 2, c, -Math.atan2(a[1] - z, a[0] - x));
+  for (let k = 0; k <= l; k += 0.7) blocks.push([x + ((a[0] - x) * k) / l, z + ((a[1] - z) * k) / l, 0.35]);
+});
+const PALE = 0xd8d0c0;
+wallRun([[-144.3, -119], [-163, -163], [-165.7, -206], [-127, -223], [-107.4, -138], [-144.3, -119]], 1.1, PALE); // walled plot
+wallRun([[-178.5, -103.5], [-161, -111]], 1.6, PALE); wallRun([[-151, -117.5], [-144.3, -119]], 1.6, PALE); // front wall of the VC's residence
+wallRun([[38.5, -1], [59, -1]], 1.8, PALE);
+for (const [x, z] of [[-161, -111], [-151, -117.5]]) { box(0.7, 2.6, 0.7, x, 0, z, 0xe08748); box(0.9, 0.2, 0.9, x, 2.6, z, WHITE); }
+{ // VC's residence: porch, balcony and the small hipped pavilion on the roof
+  const top = 2 * FLOOR, c = 0xe98a5c;
+  box(6, 0.3, 5, -185, 3.1, -153.8, c); for (const x of [-187.6, -182.4]) { box(0.35, 3.1, 0.35, x, 0, -151.7, c); blocks.push([x, -151.7, 0.3]); }
+  box(1.6, 0.22, 7, -171.8, 3.3, -166, c); for (let z = -169.3; z <= -162.6; z += 0.55) box(0.05, 0.9, 0.05, -171.1, 3.5, z, WHITE); box(0.08, 0.08, 7, -171.1, 4.4, -166, WHITE);
+  for (const x of [-187.6, -183.4]) for (const z of [-176, -171.8]) box(0.35, 2.4, 0.35, x, top, z, c);
+  add(new THREE.ConeGeometry(4, 1.7, 4).rotateY(Math.PI / 4).translate(-185.5, top + 3.2, -173.9), 0xc9683f);
+}
+{ // administrative building 1: the pillared corner that faces the main gate
+  const P = [-115.1, -7.4];
+  for (const [q, text] of [[[-104.2, -19.2], NAME], [[-103.7, 3.1], 'UNIVERSITY OF BARISHAL']]) {
+    const L = Math.hypot(q[0] - P[0], q[1] - P[1]), mx = (P[0] + q[0]) / 2, mz = (P[1] + q[1]) / 2;
+    let nx = (q[1] - P[1]) / L, nz = -(q[0] - P[0]) / L;
+    if (nx > 0) { nx = -nx; nz = -nz; }
+    const at = new THREE.Matrix4().makeRotationY(Math.atan2(nx, nz)).setPosition(mx, 0, mz);
+    const b = (x0, x1, y0, y1, z0, z1, k) => add(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(at), k);
+    b(-L / 2, L / 2, 0.45, 6, 0, 0.32, 0x352d28); b(-L / 2, L / 2, 0, 0.45, 0, 2, 0xb9664a);
+    b(-L / 2, L / 2, 3.1, 3.35, 0, 0.7, 0xe08748); b(-L / 2, L / 2, 4.15, 4.25, 0.6, 0.7, WHITE);
+    b(-L / 2, L / 2, 6, 7.9, 0, 2, 0xe08748); b(-L / 2, L / 2, 7.9, 8.05, 0, 2.15, WHITE);
+    for (let x = -L / 2 + 0.5; x < L / 2; x += (L - 1) / 5.001) add(new THREE.CylinderGeometry(0.24, 0.24, 5.6, 14).translate(x, 3.2, 1.6).applyMatrix4(at), WHITE);
+    const m = sign(text, 10.5, 1.15, '#ffffff'); m.position.set(0, 6.95, 2.04); m.updateMatrix(); m.applyMatrix4(at); scene.add(m); signs.push(m);
+  }
+  const face = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-117.9, 7, -7.5);
+  add(new THREE.CylinderGeometry(1.05, 1.05, 0.2, 28).rotateX(Math.PI / 2).applyMatrix4(face), WHITE); add(new THREE.CylinderGeometry(0.72, 0.72, 0.26, 28).rotateX(Math.PI / 2).applyMatrix4(face), 0x1d7a4b);
+  add(new THREE.CylinderGeometry(0.3, 0.3, 6, 14).translate(-117.6, 3, -7.5), WHITE); blocks.push([-117.6, -7.5, 0.4]);
+}
+for (let x = -153; x <= -124; x += 3.2) { // red and green posts with white heads along the entrance court
+  for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8).translate(x, 0.11 + i * 0.22, 2.6), [0xf4f1e8, 0xc02a2a, 0x1d7a4b, 0xc02a2a][i]);
+  add(new THREE.SphereGeometry(0.15, 10, 8).translate(x, 1, 2.6), 0xffffff);
+}
+{ // blue vaulted shelter with benches on the west side of the central field
+  const at = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(47.5, 0, -52), b = (x, y, z, w, h, dd, c) => add(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z).applyMatrix4(at), c);
+  b(0, 0, 0, 6.4, 0.2, 2.6, 0xb9b3a6);
+  for (const x of [-2.9, -1, 1, 2.9]) { b(x, 0.2, 0.95, 0.09, 2.5, 0.09, 0xb8bcbc); b(x, 0.2, -1, 0.09, 1.7, 0.09, 0xb8bcbc); }
+  b(0, 0.6, -0.6, 6, 0.08, 0.5, 0x8a8f90); b(0, 1.05, -0.9, 6, 0.08, 0.06, 0xb8bcbc);
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 1.45; add(new THREE.BoxGeometry(6.5, 0.05, 0.42).rotateX(a - 1.45).translate(0, 1.85 + Math.sin(a) * 1.05, -1.15 + (1 - Math.cos(a)) * 2.5).applyMatrix4(at), 0x2f7fd6); }
+  for (const z of [-54.5, -52, -49.5]) blocks.push([47.5, z, 1.4]);
+}
+for (const [x, z, t] of [[84, -88, 0], [90, -7, Math.PI]]) { // goal posts
+  const at = new THREE.Matrix4().makeRotationY(t).setPosition(x, 0, z), rod = (w, h, dd, a, y, c) => add(new THREE.BoxGeometry(w, h, dd).translate(a, y, c).applyMatrix4(at), 0xf7f7f4);
+  for (const s of [-2.6, 2.6]) { rod(0.1, 2.2, 0.1, s, 1.1, 0); rod(0.05, 1.8, 0.05, s, 0.9, -1.5); rod(0.05, 0.05, 1.5, s, 1.95, -0.75); }
+  rod(5.3, 0.1, 0.1, 0, 2.2, 0); rod(5.2, 0.05, 0.05, 0, 1.8, -1.5);
+  for (let i = -8; i <= 8; i++) rod(0.018, 1.8, 0.018, i * 0.32, 0.9, -1.5); for (let i = 1; i < 6; i++) rod(5.2, 0.018, 0.018, 0, i * 0.32, -1.5);
+}
+for (const [x, z, dx] of [[31.5, 82, 1], [31.4, 52, 1], [29.6, 22, 1], [27, -8, 1], [24.5, -48, 1], [21.5, -86, 1], [18.6, -124, 1], [-20, -151.5, 0], [-58, -139.5, 0], [-95, -127, 0], [-128, -116, 0], [60, -179, 0], [92, -190, 0]]) { // lamp posts beside the roads
+  add(new THREE.CylinderGeometry(0.08, 0.14, 6.4, 8).translate(x, 3.2, z), 0xb9b4a9);
+  box(dx ? 1.3 : 0.1, 0.08, dx ? 0.1 : 1.3, x + (dx ? 0.6 : 0), 6.2, z + (dx ? 0 : 0.6), 0x8f9495); box(0.5, 0.1, 0.28, x + (dx ? 1.2 : 0), 6.1, z + (dx ? 0 : 1.2), 0xf5f3e4);
+  blocks.push([x, z, 0.2]);
+}
+box(4, 0.35, 8, 66.5, 0, -280, PALE); // steps at the north pond
+
 // pavilion on the pond, and the long blue shed on the east edge
 box(6, 0.4, 9, 168, 0.4, 6, 0xd8c9ab, 0.3); box(6, 0.4, 7, 168, 3.6, 6, 0xf4f1e8, 0.3);
 for (const [a, b] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.6], [2.4, 2.6]]) box(0.3, 3.4, 0.3, 168 + a, 0.6, 6 + b, 0xefe6d8);
@@ -466,8 +534,10 @@ const bus = (x, z, t, c) => { // 10 m long, front towards +x before turning
   for (const k of [-3.6, -1.2, 1.2, 3.6]) blocks.push([x + Math.cos(t) * k, z - Math.sin(t) * k, 1.4]);
 };
 const busName = sign(NAME, 4.6, 0.5, '#ffffff');
-bus(-14, 22.5, 0.05, 0xb3261e); bus(-1, 22, 0.05, 0x1f5fa8); bus(12, 21, 0.05, 0xb3261e);
-bus(-172, 95, 1.53, 0x1f5fa8); bus(-181, -20, 1.4, 0xb3261e);
+[0xb3261e, 0x1f5fa8, 0xb3261e, 0xb3261e, 0x1f5fa8].forEach((c, i) => bus(-5 + i * 4.7, 1.6, -Math.PI / 2, c)); // under the depot roof, noses to the yard
+bus(-13, 14.6, 0.05, 0xb3261e); bus(-171, 17, 1.53, 0x1f5fa8);
+places.push({ name: 'বাস স্টপেজ', note: 'মহাসড়কে, প্রধান গেটের পাশে', x: -171, z: 17, y: 4, k: 'stop', l: 0, p: [[-174, 10], [-168, 10], [-168, 24], [-174, 24]] });
+bus(-170.6, 95, 1.53, 0x1f5fa8); bus(-184.6, -20, 1.4, 0xb3261e);
 for (const [x, z, t, c] of [[-174, 20, 1.5, 0xf2f2ee], [-165, 180, 1.55, 0x2d6d4b], [-205, -90, 1.1, 0xf2c230], [-300, -230, 0.6, 0xf2f2ee], [60, 208, 0.45, 0x2d6d4b]]) { box(4.2, 1.1, 1.8, x, 0.3, z, c, t); box(2.3, 0.8, 1.6, x, 1.4, z, 0x27343a, t); }
 
 const mat = {
@@ -503,6 +573,24 @@ function leafy() {
   solidT.setAttribute('color', new THREE.BufferAttribute(k, 3));
   return mergeGeometries([solidG, solidT]);
 }
+/** Jhau (casuarina): tall, narrow, feathery. */
+function feathery() {
+  const list = [];
+  for (let i = 0; i < 7; i++) { const r = (phone ? 0.22 : 0.19) * (1 - i / 8.5), y = 0.3 + i * 0.24; list.push(new THREE.ConeGeometry(r, 0.46, phone ? 6 : 9, 1).translate(Math.sin(i * 2.4) * 0.05, y, Math.cos(i * 2.4) * 0.05).toNonIndexed()); }
+  const g = mergeGeometries(list), a = g.attributes.position, c = new Float32Array(a.count * 3);
+  for (let i = 0; i < a.count; i++) c.fill(0.5 + a.getY(i) * 0.16 + Math.sin(a.getX(i) * 40) * 0.06, i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const t = new THREE.CylinderGeometry(0.02, 0.045, 1.2, 6).translate(0, -0.4, 0).toNonIndexed(), k = new Float32Array(t.attributes.position.count * 3);
+  for (let i = 0; i < k.length; i += 3) k.set([1.5, 0.72, 1.0], i);
+  t.setAttribute('color', new THREE.BufferAttribute(k, 3));
+  return mergeGeometries([g, t]);
+}
+const JHAU = [];
+{
+  const row = (pts, gap, wide) => pts.forEach((a, i) => { if (!i) return; const [x, z] = pts[i - 1], l = Math.hypot(a[0] - x, a[1] - z); for (let k = 0; k < l; k += gap) JHAU.push([x + ((a[0] - x) * k) / l + (rnd() - 0.5) * wide, z + ((a[1] - z) * k) / l + (rnd() - 0.5) * wide]); });
+  row([[-222, -182], [-211, -152], [-196, -122], [-184, -106]], 2.6, 3.5); // along the highway side of the VC's garden
+  row([[17, -84], [23, -20]], 3.6, 3); row([[39, -74], [40, -28]], 5, 3); // by the central field
+}
 const n = D.trees.length / 3;
 const groves = new Map(); // trees in 120 m squares, so those out of view are skipped
 const o = new THREE.Object3D(), col = new THREE.Color();
@@ -532,6 +620,17 @@ const chunks = [...groves.values()].map(({ x, z, list }) => {
   scene.add(m);
   return m;
 });
+for (const part of [JHAU.filter((q) => q[0] < -100), JHAU.filter((q) => q[0] > -100)]) {
+  const m = new THREE.InstancedMesh(feathery(), treeMat, part.length);
+  part.forEach(([x, z], i) => {
+    const h = 5.6 + rnd() * 2.6; // about 11 to 16 m tall
+    o.position.set(x, h, z); o.rotation.y = rnd() * 6.3; o.scale.set(h * 0.95, h, h * 0.95); o.updateMatrix();
+    m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.setHSL(0.3 + rnd() * 0.04, 0.26 + rnd() * 0.1, 0.24 + rnd() * 0.07));
+  });
+  m.castShadow = m.receiveShadow = true;
+  m.userData = { x: part[0][0], z: part[0][1], jhau: true };
+  scene.add(m); chunks.push(m);
+}
 
 // ------------------------------------------------------------------ camera
 
@@ -595,7 +694,7 @@ function setFlat(v) {
 
 const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 const about = { villa: 'উপাচার্যের বাসভবন', quarter: 'শিক্ষকদের আবাসন', class: 'ভিসির বাসভবনের পাশে, ১ তলা', acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
-const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stage: 4, small: 5, kiosk: 6 };
+const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, stage: 4, small: 5, kiosk: 6 };
 places.sort((a, b) => rank[a.k] - rank[b.k] || a.z - b.z); // of two neighbours the northern name goes above, the southern below
 places.forEach((pl, i) => {
   pl.el = document.createElement('button');
@@ -691,7 +790,7 @@ function size() {
   camera.updateProjectionMatrix();
   dirty = true;
 }
-const walk = createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas: groundTex.image, G, chunks, places, blocks, inside, paint, phone, still });
+const walk = createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas: groundTex.image, turf: [SAND[0][1], SAND[1][1]], G, chunks, places, blocks, inside, paint, phone, still });
 const fit = new ResizeObserver(size);
 fit.observe(canvas);
 size();

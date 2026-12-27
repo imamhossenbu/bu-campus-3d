@@ -7,7 +7,7 @@ const START = [45.4, 191.4]; // on Bhola Road, just outside gate 1
 const TOUR = ['বাস ডিপো', 'শহীদ মিনার', 'সুফিয়া কামাল চত্বর', 'শিক্ষক কোয়ার্টার', 'মুক্তমঞ্চ', 'একতলা ক্লাসরুম', 'ভিসির বাসভবন', 'গেট নম্বর ৩ (প্রধান গেট)', 'পতাকা চত্বর', 'কেন্দ্রীয় লাইব্রেরি', 'গেট নম্বর ১'];
 const HAZE = 0xd3e0e6;
 
-export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas, G, chunks, places, blocks, inside, paint, phone, still }) {
+export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas, turf, G, chunks, places, blocks, inside, paint, phone, still }) {
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
   const seg = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
   const edge = (p, x, y) => p.reduce((m, a, i) => Math.min(m, seg(x, y, a, p[(i + 1) % p.length])), Infinity);
@@ -45,7 +45,8 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     });
   });
   for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) if (nodes[i][2] !== nodes[j][2] && Math.abs(nodes[i][0] - nodes[j][0]) < 3.2 && Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1]) < 3.2) { links[i].push(j); links[j].push(i); }
-  const span = (a, b) => Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]);
+  const busy = D.roads.map(([k]) => (k.startsWith('trunk') ? 5 : 1)); // keep off the highway when there is another way
+  const span = (a, b) => Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]) * busy[nodes[a][2]];
   function explore(from) { // shortest way from one node to all others
     const dist = new Float64Array(nodes.length).fill(Infinity), prev = new Int32Array(nodes.length).fill(-1), heap = [[0, from]];
     dist[from] = 0;
@@ -198,29 +199,44 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   const bladeMap = paint(128, 128, (g) => { for (let i = 0; i < 34; i++) { const x = 14 + hash(i, 1) * 100, h = 45 + hash(i, 2) * 75, b = (hash(i, 3) - 0.5) * 46, t = 150 + hash(i, 4) * 100; g.fillStyle = `rgb(${t},${t},${t * 0.85})`; g.beginPath(); g.moveTo(x - 3, 128); g.quadraticCurveTo(x, 128 - h * 0.6, x + b, 128 - h); g.quadraticCurveTo(x + 4, 128 - h * 0.5, x + 3, 128); g.fill(); } });
   const tuft = mergeGeometries([0, 1.05, 2.1].map((a) => { const g = new THREE.PlaneGeometry(0.85, 0.36).translate(0, 0.17, 0).rotateY(a); for (let k = 0; k < 4; k++) g.attributes.normal.setXYZ(k, 0, 1, 0); return g; }));
   const grass = new THREE.InstancedMesh(tuft, lit(new THREE.MeshLambertMaterial({ map: bladeMap, alphaTest: 0.4, side: THREE.DoubleSide })), BLADES);
-  for (const m of [leaves, grass]) { m.frustumCulled = false; m.visible = false; m.receiveShadow = m === grass; m.setColorAt(0, new THREE.Color()); scene.add(m); }
+  const plume = (() => { // drooping sprays for the jhau trees
+    const list = [], n = phone ? 60 : 110;
+    for (let i = 0; i < n; i++) {
+      const f = i / n, a = i * 2.39996, r = 0.3 * (1 - f * 0.86), s = 0.34 - f * 0.12, g = new THREE.PlaneGeometry(s, s * 1.25).rotateX(-0.5 + hash(i, 1) * 0.5).rotateY(a + (hash(i, 2) - 0.5)).translate(Math.sin(a) * r * 0.8, 0.12 + f * 1.8, Math.cos(a) * r * 0.8);
+      for (let k = 0; k < 4; k++) g.attributes.normal.setXYZ(k, Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8);
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(0.7 + f * 0.35 + hash(i, 5) * 0.25), 3));
+      list.push(g);
+    }
+    return mergeGeometries(list);
+  })();
+  const needleMap = paint(256, 256, (g) => { g.lineCap = 'round'; for (let i = 0; i < 230; i++) { const x = 40 + hash(i, 1) * 176, y = 20 + hash(i, 2) * 130, l = 40 + hash(i, 3) * 60, t = 150 + hash(i, 4) * 100; g.strokeStyle = `rgb(${t},${t},${t * 0.92})`; g.lineWidth = 2.4 + hash(i, 6) * 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (x - 128) * 0.25, y + l * 0.4, x + (x - 128) * 0.35 + (hash(i, 5) - 0.5) * 20, y + l); g.stroke(); } });
+  const plumes = new THREE.InstancedMesh(plume, lit(new THREE.MeshLambertMaterial({ map: needleMap, alphaTest: 0.4, vertexColors: true, side: THREE.DoubleSide })), 60);
+  for (const m of [leaves, plumes, grass]) { m.frustumCulled = false; m.visible = false; m.receiveShadow = m === grass; m.setColorAt(0, new THREE.Color()); scene.add(m); }
 
   let soil = null; // colour of the ground, one pixel per metre
   const soilAt = (x, y) => { const i = (Math.floor(y - G.z) * G.w + Math.floor(x - G.x)) * 4; return [soil[i], soil[i + 1], soil[i + 2]]; };
   const o = new THREE.Object3D(), col = new THREE.Color(), lastNear = [1e9, 1e9], lastSun = [1e9, 1e9];
   const treeList = [];
-  for (const c of chunks) for (let i = 0; i < c.count; i++) { const m = new THREE.Matrix4(); c.getMatrixAt(i, m); const e = m.elements, k = new THREE.Color(); c.getColorAt(i, k); if (Math.hypot(e[0], e[2]) > 0.1) { treeList.push({ x: e[12], z: e[14], m, k }); put(e[12], e[14], 0.3); } }
+  for (const c of chunks) for (let i = 0; i < c.count; i++) { const m = new THREE.Matrix4(); c.getMatrixAt(i, m); const e = m.elements, k = new THREE.Color(); c.getColorAt(i, k); if (Math.hypot(e[0], e[2]) > 0.1) { treeList.push({ x: e[12], z: e[14], m, k, jhau: !!c.userData.jhau }); put(e[12], e[14], 0.3); } }
   function dress() { // leaves and grass follow the walker
     if (Math.hypot(pos.x - lastNear[0], pos.z - lastNear[1]) < 3) return;
     lastNear[0] = pos.x; lastNear[1] = pos.z;
-    const near = treeList.map((t) => [Math.hypot(t.x - pos.x, t.z - pos.z), t]).filter((t) => t[0] < 75).sort((a, b) => a[0] - b[0]).slice(0, LEAVES);
-    near.forEach(([, t], i) => { leaves.setMatrixAt(i, t.m); leaves.setColorAt(i, t.k); });
-    leaves.count = near.length; leaves.instanceMatrix.needsUpdate = leaves.instanceColor.needsUpdate = true;
+    const close = treeList.map((t) => [Math.hypot(t.x - pos.x, t.z - pos.z), t]).filter((t) => t[0] < 85).sort((a, b) => a[0] - b[0]);
+    for (const [mesh, list] of [[leaves, close.filter((t) => !t[1].jhau).slice(0, LEAVES)], [plumes, close.filter((t) => t[1].jhau).slice(0, phone ? 30 : 60)]]) {
+      list.forEach(([, t], i) => { mesh.setMatrixAt(i, t.m); mesh.setColorAt(i, t.k); });
+      mesh.count = list.length; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
     const R = phone ? 17 : 27, S = phone ? 0.8 : 0.72;
     let n = 0;
     for (let a = Math.floor((pos.x - R) / S); a < (pos.x + R) / S; a++) for (let b = Math.floor((pos.z - R) / S); b < (pos.z + R) / S && n < BLADES; b++) {
       const x = (a + hash(a, b)) * S, z = (b + hash(b, a)) * S, d = Math.hypot(x - pos.x, z - pos.z);
       if (d > R || hash(a + 3, b) > 0.62) continue;
       const [r, g, u] = soilAt(x, z);
-      if (g < r + 12 || inBuilding(x, z, 0.7)) continue; // roads, sand and banks stay bare
-      const s = (0.55 + hash(a, b + 7) * 0.75) * Math.min(1, (R - d) / 5 + 0.15);
+      const field = turf.some((p) => inside(p, x, z)); // short, worn grass on the playing fields
+      if ((field ? hash(a, b + 11) > 0.55 : g < r + 12) || inBuilding(x, z, 0.7)) continue; // roads, sand and banks stay bare
+      const s = (0.55 + hash(a, b + 7) * 0.75) * Math.min(1, (R - d) / 5 + 0.15) * (field ? 0.38 : 1);
       o.position.set(x, 0, z); o.rotation.set(0, hash(a + 1, b) * 6, 0); o.scale.setScalar(s); o.updateMatrix();
-      grass.setMatrixAt(n, o.matrix); grass.setColorAt(n++, col.setRGB((r * 1.25) / 255, (g * 1.25) / 255, (u * 1.1) / 255, THREE.SRGBColorSpace));
+      grass.setMatrixAt(n, o.matrix); grass.setColorAt(n++, field ? col.setRGB(0.62, 0.7, 0.36, THREE.SRGBColorSpace) : col.setRGB((r * 1.25) / 255, (g * 1.25) / 255, (u * 1.1) / 255, THREE.SRGBColorSpace));
     }
     grass.count = n; grass.instanceMatrix.needsUpdate = grass.instanceColor.needsUpdate = true;
     for (const c of chunks) c.visible = Math.hypot(c.userData.x - pos.x, c.userData.z - pos.z) < 380;
@@ -297,7 +313,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     Object.assign(camera, { near: 0.12, far: 1000, fov: 58 }); camera.updateProjectionMatrix();
     scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 70, 460);
     water.position.y = -0.24; far.position.y = -0.4;
-    sky.visible = leaves.visible = grass.visible = true; me.root.visible = true;
+    sky.visible = leaves.visible = plumes.visible = grass.visible = true; me.root.visible = true;
     lastNear[0] = lastSun[0] = 1e9;
     others.forEach((p) => sendOut(p, 12));
     document.body.classList.add('walking');
@@ -310,7 +326,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     on = false; keys.clear(); stick.x = stick.y = 0;
     Object.assign(camera, { near: before.near, far: before.far, fov: before.fov }); camera.updateProjectionMatrix();
     scene.background = before.bg; scene.fog = before.fog; water.position.y = 0; far.position.y = -1.5;
-    sky.visible = leaves.visible = grass.visible = me.root.visible = false;
+    sky.visible = leaves.visible = plumes.visible = grass.visible = me.root.visible = false;
     others.forEach((p) => (p.root.visible = false)); chunks.forEach((c) => (c.visible = true));
     light(0, 0, wide, wideBias);
     document.body.classList.remove('walking');

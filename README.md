@@ -21,5 +21,5 @@ Then open http://localhost:8000
 ## Credits
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL
-- Trees and fields placed with reference to Esri World Imagery
+- Roads, trees and fields placed with reference to Esri World Imagery; building looks based on public photos
 - [Three.js](https://threejs.org)
