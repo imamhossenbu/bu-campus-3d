@@ -260,6 +260,23 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     $('auto').textContent = v ? 'থামান' : 'নিজে হাঁটুক';
     if (v) goal ? head(goal) : nextStop(); else say(phone ? 'গোল বোতাম টেনে হাঁটুন' : 'তীর চিহ্ন বা WASD দিয়ে হাঁটুন');
   }
+  // names of the nearest places the walker can really see: nothing stands in between
+  const walls = D.buildings.map(({ p }) => p), step = 2;
+  let seen = [], seenAt = -1e9;
+  function inSight() {
+    if (last - seenAt < 250) return seen;
+    seenAt = last;
+    const from = camera.position;
+    return (seen = places.map((pl) => [Math.hypot(pl.x - pos.x, pl.z - pos.z), pl]).filter(([d]) => d < 130).sort((a, b) => a[0] - b[0]).filter(([, pl]) => {
+      const dx = pl.x - from.x, dz = pl.z - from.z, l = Math.hypot(dx, dz);
+      for (let k = 1; k < l; k += step) {
+        const x = from.x + (dx * k) / l, z = from.z + (dz * k) / l;
+        if (inside(pl.p, x, z) || (pl.p2 && inside(pl.p2, x, z))) return true;
+        if (walls.some((p) => inside(p, x, z)) || places.some((q) => q !== pl && q.k === 'cauni' && inside(q.p, x, z))) return false;
+      }
+      return true;
+    }).slice(0, 5).map((a) => a[1]));
+  }
   function update(t) {
     const dt = Math.min(0.05, (t - last) / 1000 || 0.016);
     if (last && t - last < 500) slow = slow * 0.96 + (t - last) * 0.04;
@@ -307,7 +324,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   }
   function start() {
     if (on) return;
-    on = true; last = 0; slow = 20;
+    on = true; last = 0; seenAt = -1e9; slow = 20;
     soil ??= (() => { const c = document.createElement('canvas'); c.width = G.w; c.height = G.h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(groundCanvas, 0, 0, G.w, G.h); return g.getImageData(0, 0, G.w, G.h).data; })();
     Object.assign(before, { near: camera.near, far: camera.far, fov: camera.fov, bg: scene.background, fog: scene.fog });
     Object.assign(camera, { near: 0.12, far: 1000, fov: 58 }); camera.updateProjectionMatrix();
@@ -353,7 +370,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   $('eyes').onclick = () => { eyes = !eyes; $('eyes').setAttribute('aria-pressed', eyes); };
 
   return {
-    get on() { return on; }, start, stop, update,
+    get on() { return on; }, inSight, start, stop, update,
     goTo(pl) { auto = true; goal = pl; setAuto(true); },
     get state() { return { x: pos.x, z: pos.z, yaw, goal: goal?.name, left: path.length, speed, slow, ratio, nodes: nodes.length }; },
     put(x, z, a) { pos.set(x, 0, z); yaw = me.root.rotation.y = a; if (auto && goal) head(goal); }, routeTo, blocked, setAuto,

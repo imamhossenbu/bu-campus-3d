@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=3';
+import { createWalk } from './walk.js?v=4';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
@@ -114,14 +114,15 @@ const SAND = [
   ['#d3c7a4', [[166, 172], [205, 172], [262, 122], [350, 84], [420, 60], [420, 232], [200, 322], [168, 318]]],
   ['#d3c7a4', [[-462, -532], [-312, -520], [-316, -250], [-420, -292], [-462, -300]]],
   ['#bda987', [[-192, 188], [-110, 188], [-108, 262], [-140, 268]]],
-  ['#cbb894', [[-156, -18], [-113, -20], [-111, 1], [-130, 2], [-132, -9], [-156, -8]]], // paved court behind the main gate
+  ['#cbb894', [[-160, -20], [-117, -22], [-112, -14], [-117, -4], [-116, 2], [-131, 2], [-131, -4], [-160, -4]]], // paved court behind the main gate
   ['#c9bb99', [[30, 188], [52, 176], [72, 197], [38, 208]]], // forecourt of gate 1
+  ['#c4b99c', [[4, 100], [29, 93.5], [37, 95], [34, 101], [28, 106], [27.5, 113], [18, 113], [14, 105]]], // wide meeting of the roads north of gate 1
   ['#a48a5e', [[-165.7, -206], [-127, -223], [-107.4, -138], [-144.3, -119], [-163, -163]]], // walled plot beside the VC's residence
   ['#a98f68', [[-90, -152], [-64, -158], [-55, -143], [-60, -136], [-84, -138]]], // yard of the classroom
   ['#c9b79a', [[-84, -52], [-75, -66], [-66, -52], [-74, -47]]],
   ['#b3977a', [[-10, 8], [27, 7], [28, 18], [-12, 19]]], // where the buses turn
 ];
-const roadLook = { trunk: [10, '#5d5f60'], trunk_link: [6, '#5d5f60'], residential: [5, '#a9a294'], unclassified: [4.5, '#b3a98f'], entry: [8, '#c9bb99'], service: [5, '#b8977d'], path: [2.2, '#c6b18c'], footway: [2.2, '#c6b18c'] };
+const roadLook = { trunk: [10, '#5d5f60', 'tar'], trunk_link: [6, '#5d5f60', 'tar'], residential: [4.4, '#a9a294', 'slab'], unclassified: [4.4, '#b3a98f', 'slab'], entry: [8, '#c4b99c', 'slab'], lane: [3.8, '#bab29f', 'slab'], lane2: [6, '#bfae8f', 'slab'], service: [5.4, '#b0806a', 'brick'], campus: [4, '#b0806a', 'brick'], path: [2.2, '#c6b18c'], footway: [2.2, '#c6b18c'] };
 const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   g.scale(w / G.w, h / G.h);
   g.translate(-G.x, -G.z);
@@ -160,7 +161,7 @@ const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   const order = [...D.roads].sort((a, b) => (roadLook[a[0]]?.[0] ?? 3) - (roadLook[b[0]]?.[0] ?? 3));
   for (const edge of [true, false]) for (const [k, p] of order) {
     const [rw, c] = roadLook[k] ?? [3, '#b8ab90'];
-    line(g, p); g.lineWidth = rw + (edge ? 1.6 : 0); g.strokeStyle = edge ? '#d6cbae' : c; g.stroke();
+    line(g, p); g.lineWidth = rw + (edge ? 1 : 0); g.strokeStyle = edge ? '#bcae88' : c; g.stroke();
   }
   g.strokeStyle = '#f3f0e4'; g.lineWidth = 0.35; g.setLineDash([4, 5]);
   for (const [k, p] of D.roads) if (k === 'trunk') { line(g, p); g.stroke(); }
@@ -190,6 +191,56 @@ ground.receiveShadow = true;
 const far = new THREE.Mesh(new THREE.CircleGeometry(2600, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x86a755 }));
 far.position.y = -1.5;
 scene.add(ground, far);
+
+// ------------------------------------------------------------------ road surfaces: real strips with crisp edges, on top of the painted ones
+
+const SURFACE = {
+  tar: [6, (g) => { g.fillStyle = '#5b5d5f'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 9000; i++) { const v = 60 + rnd() * 90; g.fillStyle = `rgba(${v},${v},${v},.35)`; g.fillRect(rnd() * 512, rnd() * 512, 2, 2); } }],
+  slab: [4, (g) => {
+    g.fillStyle = '#c1b8a2'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 5000; i++) { const v = rnd() < 0.5 ? 70 : 240; g.fillStyle = `rgba(${v},${v - 8},${v - 24},${rnd() * 0.16})`; const w = 1 + rnd() * 3; g.fillRect(rnd() * 512, rnd() * 512, w, w); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(120,105,80,.05)'; g.beginPath(); g.ellipse(80 + rnd() * 350, 80 + rnd() * 350, 20 + rnd() * 50, 14 + rnd() * 40, rnd() * 3, 0, 7); g.fill(); }
+  }],
+  brick: [2, (g) => { // bricks laid in a basket pattern
+    g.fillStyle = '#8d6a56'; g.fillRect(0, 0, 512, 512);
+    const u = 64;
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let k = 0; k < 2; k++) {
+      const x = a * 128, y = b * 128, t = rnd(), c = `rgb(${168 + t * 26},${112 + t * 24},${88 + t * 22})`;
+      g.fillStyle = c;
+      if ((a + b) % 2) g.fillRect(x + 3, y + k * u + 3, 122, u - 6); else g.fillRect(x + k * u + 3, y + 3, u - 6, 122);
+    }
+    for (let i = 0; i < 2600; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(60,40,30,.13)' : 'rgba(235,215,185,.13)'; g.fillRect(rnd() * 512, rnd() * 512, 3, 3); }
+  }],
+};
+{
+  const strips = {}, HIGH = { tar: 0.06, slab: 0.04, brick: 0.05 };
+  const put = (k, pts, uv = 1) => { const q = (strips[k] ??= { pos: [], uv: [] }); for (const [x, z] of pts) { q.pos.push(x, HIGH[k] ?? 0.075, z); q.uv.push(x / uv, z / uv); } };
+  for (const [kind, p] of D.roads) {
+    const [w, , k] = roadLook[kind] ?? []; if (!k) continue;
+    const size = SURFACE[k][0], h = w / 2;
+    p.forEach(([x, z], i) => {
+      for (let a = 0; a < 16; a++) { const t = (a / 16) * Math.PI * 2, u = ((a + 1) / 16) * Math.PI * 2; put(k, [[x, z], [x + Math.cos(u) * h, z + Math.sin(u) * h], [x + Math.cos(t) * h, z + Math.sin(t) * h]], size); } // round joints
+      if (!i) return;
+      const [a, b] = p[i - 1], l = Math.hypot(x - a, z - b) || 1, nx = -((z - b) / l) * h, nz = ((x - a) / l) * h;
+      put(k, [[a + nx, b + nz], [x + nx, z + nz], [a - nx, b - nz], [x + nx, z + nz], [x - nx, z - nz], [a - nx, b - nz]], size);
+      if (kind === 'trunk') { // white dashes and edge lines
+        const ux = (x - a) / l, uz = (z - b) / l;
+        const mark = (s, e, off, wide) => { const X = (d, o) => [a + ux * d + (nx / h) * o, b + uz * d + (nz / h) * o]; put('paint', [X(s, off + wide), X(e, off + wide), X(s, off - wide), X(e, off + wide), X(e, off - wide), X(s, off - wide)]); };
+        for (let s = 0; s < l; s += 9) mark(s, Math.min(l, s + 3.5), 0, 0.07);
+        mark(0, l, h - 0.45, 0.06); mark(0, l, 0.45 - h, 0.06);
+      }
+    });
+  }
+  for (const [k, q] of Object.entries(strips)) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(q.pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...(SURFACE[k] ? { map: tile(512, 512, SURFACE[k][1]) } : { color: 0xf1eee2 }) }));
+    m.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
+    m.receiveShadow = true;
+    scene.add(m);
+  }
+}
 
 // ------------------------------------------------------------------ water
 
@@ -316,7 +367,7 @@ for (const b of D.buildings) {
       if (rnd() < 0.5) { const r = spot(p, 2.2); if (r) box(3.2, 2.6, 3.2, r[0], h, r[1], tone); }
     }
     if (b.n.includes('মন্দির')) { add(new THREE.ConeGeometry(8, 2, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 1.2, cy), 0x1f9a68); add(new THREE.ConeGeometry(3.4, 6, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 4.2, cy), 0x1f9a68); h += 7; }
-    if (mosque) { dome(-129, h, 230, 4.6, 0xd98a5f); dome(-124, h, 212, 2.6, 0xd98a5f); dome(-112, h, 231, 3, 0xd98a5f); dome(-125, h, 247, 2.5, 0xd98a5f); h += 7; }
+    if (mosque) { dome(-129, h, 230, 4.6, 0xd98a5f); dome(-124, h, 212, 2.6, 0xd98a5f); dome(-114.6, h, 233.8, 2.4, 0xd98a5f); dome(-125, h, 247, 2.5, 0xd98a5f); h += 7; }
   }
   if (b.k === 'kiosk') blocks.push([cx, cy, 0.4]);
   if (b.k === 'stage') blocks.push([cx, cy, 6.6]);
@@ -335,7 +386,7 @@ for (const [x, z] of [[-98, -16.5], [-56, -18]]) add(new THREE.ConeGeometry(6, 3
 const GATES = [
   { no: '১', name: 'ভোলা রোড গেট', where: 'দক্ষিণে ভোলা রোডের পাশে', x: 40, z: 183, turn: 0.46, look: 'beam', c: 8 },
   { no: '৩', name: 'প্রধান গেট', where: 'পশ্চিমে মহাসড়কের পাশে', x: -162.9, z: -11, turn: -1.48, look: 'main' },
-  { no: '৪', name: 'ভিসি গেট', where: 'উত্তর-পশ্চিমে মহাসড়কের পাশে', x: -183, z: -94, turn: -1.24, look: 'twin', c: 7.6 },
+  { no: '৪', name: 'ভিসি গেট', where: 'উত্তর-পশ্চিমে মহাসড়কের পাশে', x: -183, z: -96, turn: -1.21, look: 'twin', c: 7.6 },
   { no: '২', name: 'মসজিদের পরের গেট', where: 'মহাসড়কের পাশে, নতুন রাস্তার দক্ষিণ মাথায়', x: -147, z: 109, turn: -1.5, look: 'beam', c: 6, wing: 0.8 },
 ];
 const signs = [];
@@ -423,13 +474,13 @@ for (const gate of GATES) {
 }
 // flag stand at the north end of the new road: a stepped base and the national flag
 {
-  const [x, z] = [-123.8, 7];
-  for (let i = 0; i < 3; i++) box(6 - i * 1.3, 0.3, 6 - i * 1.3, x, i * 0.3, z, i % 2 ? 0xe9e2d4 : 0xb5563c);
+  const [x, z] = [-124.2, 7];
+  for (let i = 0; i < 3; i++) box(4.8 - i * 1.1, 0.3, 4.8 - i * 1.1, x, i * 0.3, z, i % 2 ? 0xe9e2d4 : 0xb5563c);
   add(new THREE.CylinderGeometry(0.07, 0.1, 11, 10).translate(x, 6.4, z), 0xe8ebec);
   add(new THREE.SphereGeometry(0.17, 10, 8).translate(x, 12, z), 0xd8b45a);
   const cloth = new THREE.PlaneGeometry(4, 2.4, 16, 1), q = cloth.attributes.position;
   for (let i = 0; i < q.count; i++) q.setZ(i, Math.sin((q.getX(i) + 2) * 1.7) * 0.13 * (q.getX(i) + 2) * 0.5);
-  blocks.push([x, z, 3.2]);
+  blocks.push([x, z, 2.5]);
   const flag = new THREE.Mesh(cloth, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: paint(500, 300, (g) => { g.fillStyle = '#006a4e'; g.fillRect(0, 0, 500, 300); g.fillStyle = '#f42a41'; g.beginPath(); g.arc(225, 150, 100, 0, 7); g.fill(); }) }));
   flag.position.set(x + 2.08, 10.6, z);
   flag.castShadow = true;
@@ -497,6 +548,7 @@ for (let x = -153; x <= -124; x += 3.2) { // red and green posts with white head
   b(0, 0.6, -0.6, 6, 0.08, 0.5, 0x8a8f90); b(0, 1.05, -0.9, 6, 0.08, 0.06, 0xb8bcbc);
   for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 1.45; add(new THREE.BoxGeometry(6.5, 0.05, 0.42).rotateX(a - 1.45).translate(0, 1.85 + Math.sin(a) * 1.05, -1.15 + (1 - Math.cos(a)) * 2.5).applyMatrix4(at), 0x2f7fd6); }
   for (const z of [-54.5, -52, -49.5]) blocks.push([47.5, z, 1.4]);
+  places.push({ name: 'যাত্রী ছাউনি', note: 'কেন্দ্রীয় মাঠের পশ্চিম পাশে, বসার জায়গা', x: 47.5, z: -52, y: 3.2, k: 'cauni', l: 0, p: [[45.8, -55.4], [49.2, -55.4], [49.2, -48.6], [45.8, -48.6]] });
 }
 for (const [x, z, t] of [[84, -88, 0], [90, -7, Math.PI]]) { // goal posts
   const at = new THREE.Matrix4().makeRotationY(t).setPosition(x, 0, z), rod = (w, h, dd, a, y, c) => add(new THREE.BoxGeometry(w, h, dd).translate(a, y, c).applyMatrix4(at), 0xf7f7f4);
@@ -504,7 +556,13 @@ for (const [x, z, t] of [[84, -88, 0], [90, -7, Math.PI]]) { // goal posts
   rod(5.3, 0.1, 0.1, 0, 2.2, 0); rod(5.2, 0.05, 0.05, 0, 1.8, -1.5);
   for (let i = -8; i <= 8; i++) rod(0.018, 1.8, 0.018, i * 0.32, 0.9, -1.5); for (let i = 1; i < 6; i++) rod(5.2, 0.018, 0.018, 0, i * 0.32, -1.5);
 }
-for (const [x, z, dx] of [[31.5, 82, 1], [31.4, 52, 1], [29.6, 22, 1], [27, -8, 1], [24.5, -48, 1], [21.5, -86, 1], [18.6, -124, 1], [-20, -151.5, 0], [-58, -139.5, 0], [-95, -127, 0], [-128, -116, 0], [60, -179, 0], [92, -190, 0]]) { // lamp posts beside the roads
+for (const [x, z, dx] of [[31.5, 82, 1], [31.4, 52, 1], [29.6, 22, 1], [27, -8, 1], [24.5, -48, 1], [21.5, -86, 1], [18.6, -124, 1], [-20, -151.5, 0], [-58, -139.5, 0], [-95, -127, 0], [-128, -116, 0], [60, -179, 0], [92, -190, 0]].map(([x, z, dx]) => { // lamp posts, moved to the verge of the nearest road
+  let m = [Infinity];
+  for (const [k, p] of D.roads) p.forEach((b, i) => { if (!i) return; const a = p[i - 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))), px = a[0] + ux * t, pz = a[1] + uz * t, d2 = Math.hypot(x - px, z - pz); if (d2 < m[0]) m = [d2, px, pz, (roadLook[k]?.[0] ?? 2) / 2 + 1.1]; });
+  const s = m[3] / (m[0] || 1);
+  if (m[0] > 9) return [x, z, dx];
+  return dx ? [m[1] - m[3], m[2], dx] : [m[1] + (x - m[1]) * (z > m[2] ? -s : s), m[2] - Math.abs(z - m[2]) * s, dx]; // west or north side, lamp over the road
+})) {
   add(new THREE.CylinderGeometry(0.08, 0.14, 6.4, 8).translate(x, 3.2, z), 0xb9b4a9);
   box(dx ? 1.3 : 0.1, 0.08, dx ? 0.1 : 1.3, x + (dx ? 0.6 : 0), 6.2, z + (dx ? 0 : 0.6), 0x8f9495); box(0.5, 0.1, 0.28, x + (dx ? 1.2 : 0), 6.1, z + (dx ? 0 : 1.2), 0xf5f3e4);
   blocks.push([x, z, 0.2]);
@@ -537,8 +595,8 @@ const busName = sign(NAME, 4.6, 0.5, '#ffffff');
 [0xb3261e, 0x1f5fa8, 0xb3261e, 0xb3261e, 0x1f5fa8].forEach((c, i) => bus(-5 + i * 4.7, 1.6, -Math.PI / 2, c)); // under the depot roof, noses to the yard
 bus(-13, 14.6, 0.05, 0xb3261e); bus(-171, 17, 1.53, 0x1f5fa8);
 places.push({ name: 'বাস স্টপেজ', note: 'মহাসড়কে, প্রধান গেটের পাশে', x: -171, z: 17, y: 4, k: 'stop', l: 0, p: [[-174, 10], [-168, 10], [-168, 24], [-174, 24]] });
-bus(-170.6, 95, 1.53, 0x1f5fa8); bus(-184.6, -20, 1.4, 0xb3261e);
-for (const [x, z, t, c] of [[-174, 20, 1.5, 0xf2f2ee], [-165, 180, 1.55, 0x2d6d4b], [-205, -90, 1.1, 0xf2c230], [-300, -230, 0.6, 0xf2f2ee], [60, 208, 0.45, 0x2d6d4b]]) { box(4.2, 1.1, 1.8, x, 0.3, z, c, t); box(2.3, 0.8, 1.6, x, 1.4, z, 0x27343a, t); }
+bus(-168.6, 95, 1.53, 0x1f5fa8); bus(-184.6, -20, 1.4, 0xb3261e);
+for (const [x, z, t, c] of [[-180.4, 48, 1.5, 0xf2f2ee], [-165, 180, 1.55, 0x2d6d4b], [-205, -90, 1.1, 0xf2c230], [-300, -230, 0.6, 0xf2f2ee], [60, 208, 0.45, 0x2d6d4b]]) { box(4.2, 1.1, 1.8, x, 0.3, z, c, t); box(2.3, 0.8, 1.6, x, 1.4, z, 0x27343a, t); }
 
 const mat = {
   acad: new THREE.MeshLambertMaterial({ map: wallTex.acad, vertexColors: true }),
@@ -589,7 +647,9 @@ const JHAU = [];
 {
   const row = (pts, gap, wide) => pts.forEach((a, i) => { if (!i) return; const [x, z] = pts[i - 1], l = Math.hypot(a[0] - x, a[1] - z); for (let k = 0; k < l; k += gap) JHAU.push([x + ((a[0] - x) * k) / l + (rnd() - 0.5) * wide, z + ((a[1] - z) * k) / l + (rnd() - 0.5) * wide]); });
   row([[-222, -182], [-211, -152], [-196, -122], [-184, -106]], 2.6, 3.5); // along the highway side of the VC's garden
-  row([[17, -84], [23, -20]], 3.6, 3); row([[39, -74], [40, -28]], 5, 3); // by the central field
+  row([[15, -84], [20, -20]], 3.6, 2.4); row([[38, -74], [40, -28]], 5, 2.4); // by the central field
+  const clear = ([x, z]) => D.roads.every(([k, p]) => p.every((b, i) => { if (!i) return true; const a = p[i - 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) > (roadLook[k]?.[0] ?? 2) / 2 + 1.4; }));
+  JHAU.splice(0, JHAU.length, ...JHAU.filter(clear));
 }
 const n = D.trees.length / 3;
 const groves = new Map(); // trees in 120 m squares, so those out of view are skipped
@@ -694,7 +754,7 @@ function setFlat(v) {
 
 const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 const about = { villa: 'উপাচার্যের বাসভবন', quarter: 'শিক্ষকদের আবাসন', class: 'ভিসির বাসভবনের পাশে, ১ তলা', acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
-const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, stage: 4, small: 5, kiosk: 6 };
+const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, cauni: 4, stage: 4, small: 5, kiosk: 6 };
 places.sort((a, b) => rank[a.k] - rank[b.k] || a.z - b.z); // of two neighbours the northern name goes above, the southern below
 places.forEach((pl, i) => {
   pl.el = document.createElement('button');
@@ -722,8 +782,9 @@ function choose(pl, move) {
 const v = new THREE.Vector3();
 function drawLabels() {
   const w = canvas.clientWidth, h = canvas.clientHeight, used = [], me = walk.on ? walk.state : null;
-  for (const pl of chosen ? [chosen, ...places.filter((q) => q !== chosen)] : places) {
-    if (me && Math.hypot(pl.x - me.x, pl.z - me.z) > 120) { pl.el.hidden = true; continue; } // on foot, only what is near
+  const list = me ? walk.inSight() : chosen ? [chosen, ...places.filter((q) => q !== chosen)] : places;
+  if (me) for (const pl of places) if (!list.includes(pl)) pl.el.hidden = true;
+  for (const pl of list) {
     v.set(pl.x, me ? Math.min(pl.y, 6) : pl.y, pl.z).project(camera);
     const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
     pl.w ||= pl.el.firstChild.offsetWidth || pl.name.length * 8;
