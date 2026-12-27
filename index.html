@@ -52,9 +52,17 @@ button{font:inherit;color:inherit}
 #card button{position:absolute;right:6px;top:6px;width:40px;height:40px;border:0;background:none;font-size:22px;line-height:1;cursor:pointer}
 footer{position:absolute;left:0;right:0;bottom:0;padding:4px 16px;font-size:13px;background:#ffffffd9;color:#3a4640;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 footer a{color:inherit}
+#legs,#stick{display:none}
+.walking #zoom,.walking #card{display:none}
+.walking #legs{position:absolute;right:16px;bottom:40px;display:grid;gap:8px;justify-items:end}
+#trip{background:#1b2622d9;color:#fff;border-radius:8px;padding:5px 12px 3px;font-size:15px}
+#legs .seg button{padding:0 12px}
+.walking #stick{position:absolute;left:22px;bottom:48px;width:116px;height:116px;border-radius:50%;background:#ffffff59;border:2px solid #ffffffb3;display:grid;place-items:center;touch-action:none;cursor:grab}
+#stick i{width:50px;height:50px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0005;pointer-events:none}
+.walking .lb b{font-size:12.5px;padding:2px 7px 1px}
 #wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#a9c98a;font-size:20px;font-weight:600}
 #wait[hidden]{display:none}
-@media(max-width:600px){footer{white-space:normal}#zoom,#card{bottom:56px}header{left:10px;right:10px;top:10px;gap:8px}select{flex:1;max-width:none;order:3;flex-basis:100%}h1{font-size:16px}.lb b{font-size:13px;padding:2px 7px 1px}#zoom{right:10px}#card{left:10px}}
+@media(max-width:600px){.walking #legs{right:10px;bottom:62px}.walking #stick{left:14px;bottom:122px;width:104px;height:104px}.seg button{padding:0 8px}footer{white-space:normal}#zoom,#card{bottom:56px}header{left:10px;right:10px;top:10px;gap:8px}select{flex:1;max-width:none;order:3;flex-basis:100%}h1{font-size:16px}.lb b{font-size:13px;padding:2px 7px 1px}#zoom{right:10px}#card{left:10px}}
 </style>
 </head>
 <body>
@@ -63,7 +71,7 @@ footer a{color:inherit}
 <header>
   <h1>বরিশাল বিশ্ববিদ্যালয়<small>3D ক্যাম্পাস, পরীক্ষামূলক</small></h1>
   <select id="places" aria-label="জায়গা বেছে নিন"><option value="">জায়গা বেছে নিন</option></select>
-  <div class="seg" role="group" aria-label="ম্যাপের ধরন"><button id="d2" aria-pressed="false">2D</button><button id="d3" aria-pressed="true">3D</button></div>
+  <div class="seg" role="group" aria-label="ম্যাপের ধরন"><button id="d2" aria-pressed="false">2D</button><button id="d3" aria-pressed="true">3D</button><button id="walk" aria-pressed="false">হাঁটুন</button></div>
 </header>
 <div id="card" role="status" hidden><button id="close" aria-label="বন্ধ করুন">×</button><h2></h2><p></p></div>
 <div id="zoom">
@@ -72,11 +80,16 @@ footer a{color:inherit}
   <button id="turn" aria-label="ঘোরান"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7"/></svg></button>
   <button id="home" aria-label="পুরো ক্যাম্পাস"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
+<div id="legs">
+  <div id="trip" role="status"></div>
+  <div class="seg"><button id="auto" aria-pressed="true">থামান</button><button id="fast" aria-pressed="false">দৌড়</button><button id="eyes" aria-pressed="false">নিজের চোখে</button></div>
+</div>
+<div id="stick" aria-hidden="true"><i></i></div>
 <footer>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · গাছ ও মাঠ: Esri World Imagery দেখে</footer>
 <div id="wait">ক্যাম্পাস সাজানো হচ্ছে…</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
 <script>addEventListener('error',()=>{const w=document.getElementById('wait');if(!w.hidden)w.textContent='3D ম্যাপ লোড করা যায়নি। ইন্টারনেট দেখে আবার খুলুন।'},true)</script>
-<script src="campus-data.js"></script>
-<script type="module" src="scene.js"></script>
+<script src="campus-data.js?v=2"></script>
+<script type="module" src="scene.js?v=2"></script>
 </body>
 </html>

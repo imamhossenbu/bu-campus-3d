@@ -1,7 +1,8 @@
-// BU campus in 3D: throwaway test version. World units are metres: x = east, y = up, z = south.
+// BU campus in 3D: test version. World units are metres: x = east, y = up, z = south.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createWalk } from './walk.js?v=2';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
@@ -58,9 +59,11 @@ const tile = (w, h, draw) => {
   return t;
 };
 
+const WALL = phone ? 256 : 512; // sharp enough to walk past
+const bay = (draw) => tile(WALL, WALL, (g) => { g.scale(WALL / 128, WALL / 128); draw(g); });
 /** One bay of one floor; walls repeat it. The left edge is plain wall. */
 const wallTex = {
-  acad: tile(128, 128, (g) => { // orange tiles, arched windows
+  acad: bay((g) => { // orange tiles, arched windows
     g.fillStyle = '#cf7a4a'; g.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 5) { g.fillStyle = `rgba(110,45,20,${0.05 + rnd() * 0.1})`; g.fillRect(0, y, 128, 1.5); }
     g.fillStyle = '#b5613a'; g.fillRect(0, 0, 128, 7); g.fillStyle = '#0002'; g.fillRect(0, 7, 128, 4);
@@ -71,7 +74,7 @@ const wallTex = {
     g.fillStyle = '#6c8d97'; g.fillRect(37, 72, 54, 22);
     g.fillStyle = '#f2ece2'; g.fillRect(62, 34, 4, 60); g.fillRect(37, 60, 54, 3);
   }),
-  hall: tile(128, 128, (g) => { // dusty pink, a window and an arched balcony in turn
+  hall: bay((g) => { // dusty pink, a window and an arched balcony in turn
     g.fillStyle = '#c07d6c'; g.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 6) { g.fillStyle = `rgba(90,35,30,${0.03 + rnd() * 0.08})`; g.fillRect(0, y, 128, 2); }
     g.fillStyle = '#a5665a'; g.fillRect(0, 0, 128, 9); g.fillRect(0, 9, 6, 119);
@@ -83,7 +86,7 @@ const wallTex = {
     g.fillStyle = '#d29a89'; g.fillRect(62, 84, 58, 30);
     g.fillStyle = '#9c5f53'; for (let x = 68; x < 116; x += 9) g.fillRect(x, 90, 4, 18);
   }),
-  house: tile(128, 128, (g) => {
+  house: bay((g) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
     g.fillStyle = '#d2d2cc'; g.fillRect(0, 0, 128, 9);
     g.fillStyle = '#5a686c'; g.fillRect(40, 38, 48, 48);
@@ -161,7 +164,21 @@ const groundTex = paint(phone ? 2048 : 4096, phone ? 2048 : 4096, (g, w, h) => {
   g.fillStyle = '#3f8f78'; g.fillRect(40, 6, 20, 14);
   g.strokeStyle = '#fff'; g.lineWidth = 0.3; g.strokeRect(42, 8, 16, 10); line(g, [[50, 8], [50, 18]]); g.stroke(); line(g, [[42, 13], [58, 13]]); g.stroke();
 });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(G.w, G.h).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: groundTex }));
+const grain = tile(512, 512, (g) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 16000; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.16})`; const w = 1 + rnd() * 3; g.fillRect(rnd() * 512, rnd() * 512, w, w); }
+  for (let i = 0; i < 260; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},.035)`; g.beginPath(); g.ellipse(rnd() * 512, rnd() * 512, 10 + rnd() * 40, 8 + rnd() * 26, rnd() * 3, 0, 7); g.fill(); }
+});
+grain.colorSpace = THREE.NoColorSpace;
+const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
+groundMat.onBeforeCompile = (s) => {
+  s.uniforms.grain = { value: grain };
+  s.fragmentShader = 'uniform sampler2D grain;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    vec2 gp = vMapUv * vec2(${G.w}.0, ${G.h}.0);
+    float gn = texture2D(grain, gp / 3.1).r * texture2D(grain, gp / 17.0).r * 4.0;
+    diffuseColor.rgb *= mix(1.0, gn, 0.75 * (1.0 - smoothstep(40.0, 160.0, vViewPosition.z)));`);
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(G.w, G.h).rotateX(-Math.PI / 2), groundMat);
 ground.position.set(G.x + G.w / 2, 0, G.z + G.h / 2);
 ground.receiveShadow = true;
 const far = new THREE.Mesh(new THREE.CircleGeometry(2600, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x86a755 }));
@@ -252,7 +269,7 @@ const dome = (x, y, z, r, color) => { add(new THREE.CylinderGeometry(r * 1.02, r
 
 const houseTint = [0xf4efe4, 0xe9dcc4, 0xdfe7e4, 0xf0d9c8, 0xe6e4da, 0xd9e2cf, 0xf6e7b8];
 const places = [];
-const lift = new Map(); // footprints for tapping
+const blocks = []; // [x, z, radius] of things a walker goes around
 
 for (const b of D.buildings) {
   const p = area(b.p) < 0 ? [...b.p].reverse() : b.p;
@@ -275,26 +292,31 @@ for (const b of D.buildings) {
   } else {
     const main = b.k === 'acad' || b.k === 'hall', mosque = b.k === 'mosque';
     if (mosque) h = 9.5;
-    if (b.k === 'small') h = 4.2;
+    if (b.k === 'small' || b.k === 'class') h = 4.2;
     const kind = main ? b.k : 'house';
-    const tone = main ? 0xffffff : mosque ? 0xf0dcc6 : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
+    const tone = main ? 0xffffff : b.k === 'villa' ? 0xf7efe0 : b.k === 'quarter' ? 0xeed9bd : b.k === 'class' ? 0xf0e2c8 : mosque ? 0xf0dcc6 : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
     walls(p, h, mosque ? 2 : b.l, kind, tone);
     roof(p, h, main ? 0xffffff : pick([0xffffff, 0xf1ece0, 0xe4e0d6]));
     const rim = b.k === 'acad' ? 0xc2683d : b.k === 'hall' ? 0xb06f60 : mosque ? 0xefe6d8 : 0xe9e5db;
     parapet(p, h - 0.1, main ? 0.4 : 0.28, main ? 1.1 : 0.7, rim);
     if (main) parapet(p, h - 0.35, 1.5, 0.4, rim);
+    if (b.n || main) parapet(p, 0, 0.45, 0.55, 0x9b958a); // plinth
     const a = Math.abs(area(p));
     if (main && a > 500) {
       for (let i = 0; i < Math.min(3, Math.floor(a / 330)); i++) { const s = spot(p, 3.4); if (s) { box(5, 3, 4.4, s[0], h, s[1], b.k === 'acad' ? 0xcf7a4a : 0xc07d6c); box(5.8, 0.35, 5.2, s[0], h + 3, s[1], rim); } }
       for (let i = 0; i < 4; i++) { const s = spot(p, 1.6); if (s) { tank(s[0], h, s[1]); } }
-    } else if (b.k === 'house' && a > 60) {
+    } else if (['house', 'villa', 'quarter'].includes(b.k) && a > 60) {
       const s = spot(p, 1.5); if (s) tank(s[0], h, s[1]);
       if (rnd() < 0.5) { const r = spot(p, 2.2); if (r) box(3.2, 2.6, 3.2, r[0], h, r[1], tone); }
     }
     if (b.n.includes('মন্দির')) { add(new THREE.ConeGeometry(8, 2, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 1.2, cy), 0x1f9a68); add(new THREE.ConeGeometry(3.4, 6, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 4.2, cy), 0x1f9a68); h += 7; }
     if (mosque) { dome(-129, h, 230, 4.6, 0xd98a5f); dome(-124, h, 212, 2.6, 0xd98a5f); dome(-112, h, 231, 3, 0xd98a5f); dome(-125, h, 247, 2.5, 0xd98a5f); h += 7; }
   }
-  if (b.n) places.push({ name: b.n, x: cx, z: cy, y: h + 0.6, k: b.k, l: b.l, osm: b.osm, p });
+  if (b.k === 'kiosk') blocks.push([cx, cy, 0.4]);
+  if (b.k === 'stage') blocks.push([cx, cy, 6.6]);
+  const twin = b.n && places.find((q) => q.name === b.n);
+  if (twin) twin.p2 = p; // the second block of the teachers' quarters
+  else if (b.n) places.push({ name: b.n, x: cx, z: cy, y: h + 0.6, k: b.k, l: b.l, osm: b.osm, p });
 }
 // glass roofs over the two administrative courts
 for (const [x, z] of [[-98, -16.5], [-56, -18]]) add(new THREE.ConeGeometry(6, 3, 4).rotateY(0).translate(x, 6 * FLOOR + 1.5, z), 0x49636a);
@@ -380,6 +402,10 @@ for (const gate of GATES) {
       both(plate, c, 5, 1.98, 3.8, 0.84, '#0b4f4e', '#ffffff');
     }
   }
+  const stop = (x, z, rad) => { const q = new THREE.Vector3(x, 0, z).applyMatrix4(at); blocks.push([q.x, q.z, rad]); };
+  const mid = gate.look === 'main' ? 9.2 : gate.c, reach = gate.look === 'main' ? 24.4 : half + 2 * (gate.wing ?? 5.4);
+  for (const s of [-1, 1]) { stop(s * mid, 0, 2.1); for (let x = half; x < reach; x += 0.7) stop(s * x, 0, 0.5); }
+  if (gate.look === 'main') stop(0, 0, 1.9);
   const corner = (x, z) => { const q = new THREE.Vector3(x, 0, z).applyMatrix4(at); return [q.x, q.z]; };
   places.push({ name: /প্রধান|ভিসি/.test(gate.name) ? `${plate} (${gate.name})` : plate, note: `${gate.name} · ${gate.where}`, x: gate.x, z: gate.z, y: high, k: 'gate', l: 0, turn: gate.turn, p: [corner(-half, -4), corner(half, -4), corner(half, 4), corner(-half, 4)] });
 }
@@ -397,6 +423,7 @@ for (const gate of GATES) {
   add(new THREE.SphereGeometry(0.17, 10, 8).translate(x, 12, z), 0xd8b45a);
   const cloth = new THREE.PlaneGeometry(4, 2.4, 16, 1), q = cloth.attributes.position;
   for (let i = 0; i < q.count; i++) q.setZ(i, Math.sin((q.getX(i) + 2) * 1.7) * 0.13 * (q.getX(i) + 2) * 0.5);
+  blocks.push([x, z, 3.2]);
   const flag = new THREE.Mesh(cloth, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: paint(500, 300, (g) => { g.fillStyle = '#006a4e'; g.fillRect(0, 0, 500, 300); g.fillStyle = '#f42a41'; g.beginPath(); g.arc(225, 150, 100, 0, 7); g.fill(); }) }));
   flag.position.set(x + 2.08, 10.6, z);
   flag.castShadow = true;
@@ -413,6 +440,7 @@ for (const gate of GATES) {
     for (let y = 0; y <= 3; y++) b(x, 1.44 + (y * (h - 0.16)) / 3, -0.6, w, 0.16, 0.22, WHITE);
   }
   add(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 28).rotateX(Math.PI / 2).translate(0, 4.4, -0.85).applyMatrix4(at), 0xc8202b);
+  blocks.push([95, 5, 5]);
   places.push({ name: 'শহীদ মিনার', x: 95, z: 5, y: 7.4, k: 'minar', l: 0, turn: -1.4, p: [[90, -1], [100, -1], [100, 11], [90, 11]] });
 }
 // pavilion on the pond, and the long blue shed on the east edge
@@ -422,7 +450,22 @@ box(7, 3.6, 27, 200.5, 0, -245, 0x4f8f9a);
 for (const [n, x, z, k] of [['খেলার মাঠ', -50, 60, 'field'], ['মাঠ', 84, -48, 'field']]) places.push({ name: n, x, z, y: 0.6, k, l: 0, p: SAND[k && x < 0 ? 0 : 1][1] });
 
 // buses at the depot and traffic on the highway
-const bus = (x, z, t, c) => { box(9.5, 2.5, 2.5, x, 0.6, z, c, t); box(9.7, 0.8, 2.55, x, 1.9, z, 0x27343a, t); box(8.6, 0.25, 2.2, x, 3.1, z, 0xf2f2ee, t); };
+const bus = (x, z, t, c) => { // 10 m long, front towards +x before turning
+  const at = new THREE.Matrix4().makeRotationY(t).setPosition(x, 0, z);
+  const b = (x0, x1, y0, y1, z0, z1, k) => add(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(at), k);
+  b(-5, 5, 0.45, 1.6, -1.25, 1.25, c); b(-4.95, 4.9, 1.6, 2.65, -1.2, 1.2, 0x202c33); b(-5, 5, 2.65, 3.05, -1.25, 1.25, c); b(-4.7, 4.6, 3.05, 3.15, -1.1, 1.1, 0xf2f2ee);
+  b(-5.01, 5.01, 1.18, 1.3, -1.27, 1.27, 0xf4f1e6); // stripe
+  for (let i = 0; i <= 7; i++) for (const s of [-1, 1]) b(-4.98 + i * 1.32, -4.88 + i * 1.32, 1.6, 2.65, s * 1.23 - 0.02, s * 1.23 + 0.02, c);
+  for (const s of [-1, 1]) {
+    for (const w of [-3.1, 3]) { add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 18).rotateX(Math.PI / 2).translate(w, 0.5, s * 1.14).applyMatrix4(at), 0x17191b); add(new THREE.CylinderGeometry(0.24, 0.24, 0.32, 12).rotateX(Math.PI / 2).translate(w, 0.5, s * 1.14).applyMatrix4(at), 0xa9adb0); }
+    b(4.98, 5.05, 0.75, 0.98, s * 0.85 - 0.2, s * 0.85 + 0.2, 0xfff4cf); b(-5.05, -4.98, 0.8, 1.05, s * 0.95 - 0.12, s * 0.95 + 0.12, 0xb01e1e);
+    b(4.7, 4.95, 2, 2.4, s * 1.45 - 0.05, s * 1.45 + 0.05, 0x17191b); // mirrors
+    const m = new THREE.Mesh(busName.geometry, busName.material); m.position.set(0, 0.88, s * 1.275); if (s < 0) m.rotation.y = Math.PI; m.updateMatrix(); m.applyMatrix4(at); scene.add(m); signs.push(m);
+  }
+  b(4.95, 5.06, 0.45, 0.62, -1.2, 1.2, 0x2a2e30); b(3.3, 4.1, 0.5, 2.6, 1.22, 1.265, 0x35444c); // bumper and door
+  for (const k of [-3.6, -1.2, 1.2, 3.6]) blocks.push([x + Math.cos(t) * k, z - Math.sin(t) * k, 1.4]);
+};
+const busName = sign(NAME, 4.6, 0.5, '#ffffff');
 bus(-14, 22.5, 0.05, 0xb3261e); bus(-1, 22, 0.05, 0x1f5fa8); bus(12, 21, 0.05, 0xb3261e);
 bus(-172, 95, 1.53, 0x1f5fa8); bus(-181, -20, 1.4, 0xb3261e);
 for (const [x, z, t, c] of [[-174, 20, 1.5, 0xf2f2ee], [-165, 180, 1.55, 0x2d6d4b], [-205, -90, 1.1, 0xf2c230], [-300, -230, 0.6, 0xf2f2ee], [60, 208, 0.45, 0x2d6d4b]]) { box(4.2, 1.1, 1.8, x, 0.3, z, c, t); box(2.3, 0.8, 1.6, x, 1.4, z, 0x27343a, t); }
@@ -454,10 +497,14 @@ function leafy() {
     c.fill(0.5 + Math.min(1, Math.max(0, y / 1.7)) * 0.6 + n, i * 3, i * 3 + 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return g;
+  const trunk = new THREE.CylinderGeometry(0.06, 0.1, 1.6, 6).translate(0, -0.25, 0);
+  const solidG = g.index ? g.toNonIndexed() : g, solidT = trunk.toNonIndexed(), k = new Float32Array(solidT.attributes.position.count * 3);
+  for (let i = 0; i < k.length; i += 3) k.set([1.15, 0.36, 0.75], i); // turns the leaf tint into bark brown
+  solidT.setAttribute('color', new THREE.BufferAttribute(k, 3));
+  return mergeGeometries([solidG, solidT]);
 }
 const n = D.trees.length / 3;
-const trees = new THREE.InstancedMesh(leafy(), new THREE.MeshLambertMaterial({ vertexColors: true }), n);
+const groves = new Map(); // trees in 120 m squares, so those out of view are skipped
 const o = new THREE.Object3D(), col = new THREE.Color();
 for (let i = 0; i < n; i++) {
   // keep the gates and the monument in clear view
@@ -468,16 +515,23 @@ for (let i = 0; i < n; i++) {
     return Math.hypot(dx, dz) < wide || (front > 0 && front < 40 && side < wide);
   });
   const r = hidden ? 0.001 : D.trees[i * 3 + 2];
-  o.position.set(D.trees[i * 3], r * 0.35, D.trees[i * 3 + 1]);
   o.rotation.y = rnd() * 6.3;
   o.scale.set(r, r * (0.95 + rnd() * 0.5), r);
+  o.position.set(D.trees[i * 3], o.scale.y, D.trees[i * 3 + 1]); // the crown stands on its trunk
   o.updateMatrix();
-  trees.setMatrixAt(i, o.matrix);
-  trees.setColorAt(i, col.setHSL(0.245 + rnd() * 0.06, 0.42 + rnd() * 0.14, 0.27 + rnd() * 0.11));
+  const gx = Math.floor(o.position.x / 120), gz = Math.floor(o.position.z / 120), id = `${gx},${gz}`;
+  if (!groves.has(id)) groves.set(id, { x: gx * 120 + 60, z: gz * 120 + 60, list: [] });
+  groves.get(id).list.push([o.matrix.clone(), col.setHSL(0.245 + rnd() * 0.06, 0.42 + rnd() * 0.14, 0.27 + rnd() * 0.11).clone()]);
 }
-trees.castShadow = trees.receiveShadow = true;
-trees.frustumCulled = false;
-scene.add(trees);
+const treeGeo = leafy(), treeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const chunks = [...groves.values()].map(({ x, z, list }) => {
+  const m = new THREE.InstancedMesh(treeGeo, treeMat, list.length);
+  list.forEach(([a, c], i) => { m.setMatrixAt(i, a); m.setColorAt(i, c); });
+  m.castShadow = m.receiveShadow = true;
+  m.userData = { x, z };
+  scene.add(m);
+  return m;
+});
 
 // ------------------------------------------------------------------ camera
 
@@ -540,8 +594,8 @@ function setFlat(v) {
 // ------------------------------------------------------------------ labels, list and card
 
 const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
-const about = { acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
-const rank = { acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stage: 4, small: 5, kiosk: 6 };
+const about = { villa: 'উপাচার্যের বাসভবন', quarter: 'শিক্ষকদের আবাসন', class: 'ভিসির বাসভবনের পাশে, ১ তলা', acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
+const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stage: 4, small: 5, kiosk: 6 };
 places.sort((a, b) => rank[a.k] - rank[b.k] || a.z - b.z); // of two neighbours the northern name goes above, the southern below
 places.forEach((pl, i) => {
   pl.el = document.createElement('button');
@@ -560,7 +614,7 @@ function choose(pl, move) {
   if (!pl) return;
   pl.el.classList.add('on');
   $('card').querySelector('h2').textContent = pl.name;
-  $('card').querySelector('p').textContent = (pl.note ?? about[pl.k]) + ((pl.k === 'acad' || pl.k === 'hall') && pl.osm ? ` · ${bn(pl.l)} তলা` : '');
+  $('card').querySelector('p').textContent = (pl.note ?? about[pl.k]) + (['acad', 'hall', 'quarter'].includes(pl.k) && pl.osm ? ` · ${bn(pl.l)} তলা` : '');
   if (!move) return;
   const small = pl.turn !== undefined; // gates and the monument: come close, face the front
   fly(new THREE.Vector3(pl.x, small && !isFlat ? (pl.k === 'flag' ? 6 : 3.5) : 0, pl.z), small ? (pl.k === 'gate' ? 44 : 32) * Math.max(1, 1.15 / camera.aspect) : 230, isFlat ? 0 : small ? 1.3 : 0.95, isFlat ? 0 : small ? pl.turn : now().theta);
@@ -568,9 +622,10 @@ function choose(pl, move) {
 
 const v = new THREE.Vector3();
 function drawLabels() {
-  const w = canvas.clientWidth, h = canvas.clientHeight, used = [];
+  const w = canvas.clientWidth, h = canvas.clientHeight, used = [], me = walk.on ? walk.state : null;
   for (const pl of chosen ? [chosen, ...places.filter((q) => q !== chosen)] : places) {
-    v.set(pl.x, pl.y, pl.z).project(camera);
+    if (me && Math.hypot(pl.x - me.x, pl.z - me.z) > 120) { pl.el.hidden = true; continue; } // on foot, only what is near
+    v.set(pl.x, me ? Math.min(pl.y, 6) : pl.y, pl.z).project(camera);
     const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
     pl.w ||= pl.el.firstChild.offsetWidth || pl.name.length * 8;
     // the name goes above its dot, or below it when another name is in the way
@@ -589,19 +644,40 @@ const ray = new THREE.Raycaster();
 let down = null;
 canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY, e.timeStamp]; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7 || e.timeStamp - down[2] > 500) return;
+  if (walk.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7 || e.timeStamp - down[2] > 500) return;
   const b = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), camera);
   const hit = ray.intersectObjects([...solid, ...signs, ground], false)[0]?.point;
   if (!hit) return choose(null);
   // step a little into the wall that was hit, so its own footprint matches
   const x = hit.x + ray.ray.direction.x * 0.6, z = hit.z + ray.ray.direction.z * 0.6;
-  choose(places.find((pl) => inside(pl.p, x, z) || (pl.k === 'kiosk' && Math.hypot(pl.x - x, pl.z - z) < 5)) ?? null);
+  choose(places.find((pl) => inside(pl.p, x, z) || (pl.p2 && inside(pl.p2, x, z)) || (pl.k === 'kiosk' && Math.hypot(pl.x - x, pl.z - z) < 5)) ?? null);
 });
 $('close').onclick = () => choose(null);
-$('places').onchange = (e) => choose(places[e.target.value] ?? null, true);
-$('d2').onclick = () => setFlat(true);
-$('d3').onclick = () => setFlat(false);
+$('places').onchange = (e) => {
+  const pl = places[e.target.value] ?? null;
+  if (!walk.on) return choose(pl, true);
+  if (pl) walk.goTo(pl);
+  canvas.focus({ preventScroll: true });
+};
+function leaveWalk() {
+  if (!walk.on) return;
+  walk.stop();
+  $('places').value = '';
+  controls.enabled = true;
+  $('walk').setAttribute('aria-pressed', false);
+  place(...whole(0.82, 0.12));
+}
+$('d2').onclick = () => { leaveWalk(); setFlat(true); };
+$('d3').onclick = () => { leaveWalk(); setFlat(false); };
+$('walk').onclick = () => {
+  if (walk.on) return;
+  choose(null);
+  tween = null; isFlat = false; controls.enableRotate = true; controls.enabled = false;
+  for (const b of ['d2', 'd3']) $(b).setAttribute('aria-pressed', false);
+  $('walk').setAttribute('aria-pressed', true);
+  walk.start();
+};
 $('home').onclick = home;
 const zoom = (k) => { const s = now(); fly(controls.target, Math.min(controls.maxDistance, Math.max(18, s.radius * k)), s.phi, s.theta, 300); };
 $('in').onclick = () => zoom(0.7);
@@ -615,6 +691,7 @@ function size() {
   camera.updateProjectionMatrix();
   dirty = true;
 }
+const walk = createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas: groundTex.image, G, chunks, places, blocks, inside, paint, phone, still });
 const fit = new ResizeObserver(size);
 fit.observe(canvas);
 size();
@@ -622,6 +699,12 @@ place(...whole(0.82, 0.12));
 
 function frame(t) {
   requestAnimationFrame(frame);
+  if (walk.on) {
+    walk.update(t);
+    renderer.render(scene, camera);
+    drawLabels();
+    return;
+  }
   if (tween) {
     const f = Math.min(1, Math.max(0, (t - tween.t0) / tween.ms)), e = f < 0.5 ? 4 * f ** 3 : 1 - (2 - 2 * f) ** 3 / 2;
     place(off.clone().lerpVectors(tween.a, tween.b, e), tween.r[0] + (tween.r[1] - tween.r[0]) * e, tween.p[0] + (tween.p[1] - tween.p[0]) * e, tween.h[0] + tween.h[1] * e);
@@ -638,4 +721,4 @@ function frame(t) {
 requestAnimationFrame(frame);
 document.fonts.ready.then(() => { places.forEach((pl) => (pl.w = 0)); dirty = true; });
 $('wait').hidden = true;
-window.campus3d = { renderer, scene, camera, controls, places, choose, setFlat, home, redraw: () => (dirty = true) };
+window.campus3d = { walk, renderer, scene, camera, controls, places, choose, setFlat, home, redraw: () => (dirty = true) };

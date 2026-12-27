@@ -6,6 +6,10 @@
 
 An interactive 3D map of the University of Barishal campus, built with Three.js. This is a test version and not an official university site. Some positions are approximate.
 
+**হাঁটুন** বোতাম চাপলে একজন মানুষ ভোলা রোডের গেট দিয়ে ঢুকে ক্যাম্পাসে হাঁটে। তালিকা থেকে জায়গা বাছলে সেখানে হেঁটে যায়।
+
+Walking mode (`walk.js`): follow the automatic tour, pick a destination, or walk yourself with WASD, the arrow keys or the on-screen stick. Drag to look around.
+
 ## Run locally
 
 ```sh
