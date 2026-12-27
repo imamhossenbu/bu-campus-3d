@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=10';
+import { createAir } from './air.js?v=11';
+import { createTools } from './tools.js?v=11';
+import { createWalk } from './walk.js?v=11';
 
 tellApp('start'); // every file has arrived
 
@@ -45,13 +47,11 @@ renderer.shadowMap.type = comparesDepth() ? THREE.PCFShadowMap : THREE.BasicShad
 renderer.shadowMap.autoUpdate = false; // nothing moves, so shadows are drawn once
 renderer.shadowMap.needsUpdate = true;
 
-const SKY = 0xb9d3a0;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 1650, 2900);
-const camera = new THREE.PerspectiveCamera(36, 1, 2, 3200);
+const camera = new THREE.PerspectiveCamera(36, 1, 2, 6000);
 
-scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x8c8a68, 2.1));
+const fill = new THREE.HemisphereLight(0xeaf4ff, 0x8c8a68, 2.1);
+scene.add(fill);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.9);
 sun.position.set(-330, 520, 330); // from the south-west, so the gate fronts are lit
 sun.castShadow = true;
@@ -219,7 +219,14 @@ groundMat.onBeforeCompile = (s) => {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(G.w, G.h).rotateX(-Math.PI / 2), groundMat);
 ground.position.set(G.x + G.w / 2, 0, G.z + G.h / 2);
 ground.receiveShadow = true;
-const far = new THREE.Mesh(new THREE.CircleGeometry(2600, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x86a755 }));
+const paddies = tile(1024, 1024, (g) => { // fields, hedges and homesteads beyond the drawn area
+  const tones = ['#86a755', '#93b05c', '#7a9d4c', '#a3b665', '#8aa94f', '#b0b46c', '#6f9447'];
+  g.fillStyle = '#86a755'; g.fillRect(0, 0, 1024, 1024);
+  for (let y = 0; y < 1024; y += 64) for (let x = 0, w; x < 1024; x += w) { w = Math.min(1024 - x, 40 + Math.floor(rnd() * 90)); g.fillStyle = pick(tones); g.fillRect(x, y, w, 64); g.fillStyle = 'rgba(60,85,35,.4)'; g.fillRect(x, y, w, 2); g.fillRect(x, y, 2, 64); }
+  for (let i = 0; i < 26; i++) { const x = 60 + rnd() * 900, y = 60 + rnd() * 900; for (let k = 0; k < 34; k++) { g.fillStyle = `rgba(${52 + rnd() * 30},${88 + rnd() * 34},${40 + rnd() * 16},.9)`; g.beginPath(); g.arc(x + (rnd() - 0.5) * 90, y + (rnd() - 0.5) * 46, 4 + rnd() * 8, 0, 7); g.fill(); } }
+});
+paddies.repeat.set(7, 7);
+const far = new THREE.Mesh(new THREE.CircleGeometry(3400, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: paddies }));
 far.position.y = -1.5;
 scene.add(ground, far);
 
@@ -601,6 +608,7 @@ for (const [x, z, t] of [[84, -88, 0], [90, -7, Math.PI]]) { // goal posts
   rod(5.3, 0.1, 0.1, 0, 2.2, 0); rod(5.2, 0.05, 0.05, 0, 1.8, -1.5);
   for (let i = -8; i <= 8; i++) rod(0.018, 1.8, 0.018, i * 0.32, 0.9, -1.5); for (let i = 1; i < 6; i++) rod(5.2, 0.018, 0.018, 0, i * 0.32, -1.5);
 }
+const lamps = [];
 for (const [x, z, dx] of [[31.5, 82, 1], [31.4, 52, 1], [29.6, 22, 1], [27, -8, 1], [24.5, -48, 1], [21.5, -86, 1], [18.6, -124, 1], [-20, -151.5, 0], [-58, -139.5, 0], [-95, -127, 0], [-128, -116, 0], [60, -179, 0], [92, -190, 0]].map(([x, z, dx]) => { // lamp posts, moved to the verge of the nearest road
   let m = [Infinity];
   for (const [k, p] of D.roads) p.forEach((b, i) => { if (!i) return; const a = p[i - 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))), px = a[0] + ux * t, pz = a[1] + uz * t, d2 = Math.hypot(x - px, z - pz); if (d2 < m[0]) m = [d2, px, pz, (roadLook[k]?.[0] ?? 2) / 2 + 1.1]; });
@@ -611,6 +619,7 @@ for (const [x, z, dx] of [[31.5, 82, 1], [31.4, 52, 1], [29.6, 22, 1], [27, -8, 
   add(new THREE.CylinderGeometry(0.08, 0.14, 6.4, 8).translate(x, 3.2, z), 0xb9b4a9);
   box(dx ? 1.3 : 0.1, 0.08, dx ? 0.1 : 1.3, x + (dx ? 0.6 : 0), 6.2, z + (dx ? 0 : 0.6), 0x8f9495); box(0.5, 0.1, 0.28, x + (dx ? 1.2 : 0), 6.1, z + (dx ? 0 : 1.2), 0xf5f3e4);
   blocks.push([x, z, 0.2]);
+  lamps.push([x + (dx ? 1.2 : 0), 6, z + (dx ? 0 : 1.2)]);
 }
 box(4, 0.35, 8, 66.5, 0, -280, PALE); // steps at the north pond
 
@@ -742,30 +751,32 @@ for (const part of [JHAU.filter((q) => q[0] < -100), JHAU.filter((q) => q[0] > -
 
 const MAX = 1700; // far enough for the whole campus on a narrow phone
 const controls = new OrbitControls(camera, canvas);
-Object.assign(controls, { enableDamping: !still, dampingFactor: 0.09, minDistance: 18, maxDistance: MAX, maxPolarAngle: 1.36, screenSpacePanning: false, zoomToCursor: true });
+Object.assign(controls, { enableDamping: !still, dampingFactor: 0.09, minDistance: 18, maxDistance: MAX, maxPolarAngle: 1.5, screenSpacePanning: false, zoomToCursor: true });
 controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
 controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 controls.listenToKeyEvents(canvas);
 
-let isFlat = false, tween = null, dirty = true, chosen = null;
+let isFlat = false, drift = 0, tween = null, dirty = true, chosen = null;
 const sph = new THREE.Spherical(), off = new THREE.Vector3();
 const place = (t, r, phi, theta) => {
   controls.target.copy(t);
   camera.position.copy(t).add(off.setFromSphericalCoords(r, Math.max(0.001, phi), theta));
   camera.lookAt(t);
 };
-function fly(target, r, phi, theta, ms = 900) {
+function fly(target, r, phi, theta, ms = 900, turning = 0) { // turning: keeps going round afterwards, radians a second
+  drift = still ? 0 : turning;
   sph.setFromVector3(off.copy(camera.position).sub(controls.target));
   let turn = theta - sph.theta;
   turn = Math.atan2(Math.sin(turn), Math.cos(turn));
   tween = { t0: performance.now(), ms: still ? 1 : ms, a: controls.target.clone(), b: target.clone(), r: [sph.radius, r], p: [sph.phi, phi], h: [sph.theta, turn] };
   controls.enabled = false;
 }
+fly.stop = () => { if (!drift) return; drift = 0; tween = null; controls.enabled = !walk.on; };
 const now = () => sph.setFromVector3(off.copy(camera.position).sub(controls.target));
 /** The closest view that holds the whole campus, clear of the buttons and the title. */
 function whole(phi, theta) {
   const cam = camera.clone(), t = new THREE.Vector3(), q = new THREE.Vector3(), w = canvas.clientWidth, h = canvas.clientHeight;
-  const top = 1 - (w <= 600 ? 280 : 170) / h, low = -1 + 90 / h, edge = 1 - 24 / w;
+  const top = phi ? Math.min(0.42, 1 - 170 / h) : 1 - 170 / h, low = -1 + (w <= 600 ? 270 : 190) / h, edge = 1 - 24 / w;
   for (let r = 420; ; r += 20) {
     let best = null, gap = Infinity;
     for (let z = -120; z <= 160; z += 10) for (let x = -30; x <= 50; x += 10) {
@@ -785,15 +796,20 @@ function whole(phi, theta) {
     }
   }
 }
-const home = () => fly(...whole(isFlat ? 0 : 0.82, isFlat ? 0 : 0.12));
-function setFlat(v) {
+const LOW = [1.12, -0.62]; // the first look: from the highway side, with the sky in view
+/** The first look: low from the highway side over the main gate, with plenty of sky. */
+const hero = () => { whole(...LOW); const tall = Math.max(1, 1.15 / camera.aspect); return [new THREE.Vector3(-62, 34 * tall, -22), 430 * Math.min(1.45, tall), 1.35, -0.72]; };
+const home = () => fly(...(isFlat ? whole(0, 0) : hero()), 1300);
+function setFlat(v, quiet) {
   isFlat = v;
   $('d2').setAttribute('aria-pressed', v);
   $('d3').setAttribute('aria-pressed', !v);
   controls.enableRotate = !v;
+  controls.maxPolarAngle = v ? 0.001 : 1.5;
+  if (quiet) return whole(...(v ? [0, 0] : LOW));
   const s = now();
-  whole(v ? 0 : 0.82, v ? 0 : 0.12); // each view has its own zoom limit
-  fly(controls.target, Math.min(controls.maxDistance, s.radius), v ? 0 : 0.82, v ? 0 : 0.12);
+  whole(...(v ? [0, 0] : LOW)); // each view has its own zoom limit
+  fly(controls.target, Math.min(controls.maxDistance, s.radius), ...(v ? [0, 0] : LOW));
 }
 
 // ------------------------------------------------------------------ labels, list and card
@@ -802,20 +818,18 @@ const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮�
 const about = { villa: 'উপাচার্যের বাসভবন', quarter: 'শিক্ষকদের আবাসন', class: 'ভিসির বাসভবনের পাশে, ১ তলা', acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
 const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, stage: 4, small: 5, kiosk: 6 };
 places.sort((a, b) => rank[a.k] - rank[b.k] || a.z - b.z); // of two neighbours the northern name goes above, the southern below
-places.forEach((pl, i) => {
+places.forEach((pl) => {
   pl.el = document.createElement('button');
   pl.el.className = 'lb';
   pl.el.append(Object.assign(document.createElement('b'), { textContent: pl.name }));
   pl.el.onclick = () => choose(pl);
   $('labels').append(pl.el);
-  $('places').append(new Option(pl.name, i));
 });
 function choose(pl, move) {
   chosen?.el.classList.remove('on');
   chosen = pl;
   dirty = true;
   $('card').hidden = !pl;
-  $('places').value = pl ? places.indexOf(pl) : '';
   if (!pl) return;
   pl.el.classList.add('on');
   $('card').querySelector('h2').textContent = pl.name;
@@ -828,6 +842,7 @@ function choose(pl, move) {
 const v = new THREE.Vector3();
 function drawLabels() {
   const w = canvas.clientWidth, h = canvas.clientHeight, used = [], me = walk.on ? walk.state : null;
+  if (!layers[0].on) { for (const pl of places) pl.el.hidden = true; return; }
   const list = me ? walk.inSight() : chosen ? [chosen, ...places.filter((q) => q !== chosen)] : places;
   if (me) for (const pl of places) if (!list.includes(pl)) pl.el.hidden = true;
   for (const pl of list) {
@@ -860,31 +875,29 @@ canvas.addEventListener('pointerup', (e) => {
   choose(places.find((pl) => inside(pl.p, x, z) || (pl.p2 && inside(pl.p2, x, z)) || (pl.k === 'kiosk' && Math.hypot(pl.x - x, pl.z - z) < 5)) ?? null);
 });
 $('close').onclick = () => choose(null);
-$('places').onchange = (e) => {
-  const pl = places[e.target.value] ?? null;
-  if (!walk.on) return choose(pl, true);
-  if (pl) walk.goTo(pl);
-  canvas.focus({ preventScroll: true });
-};
 function leaveWalk() {
   if (!walk.on) return;
   walk.stop();
-  $('places').value = '';
+  tools.clearWay();
   controls.enabled = true;
   $('walk').setAttribute('aria-pressed', false);
-  place(...whole(0.82, 0.12));
+  $('d3').setAttribute('aria-pressed', true);
+  place(...hero());
+  dirty = true;
 }
 $('d2').onclick = () => { leaveWalk(); setFlat(true); };
 $('d3').onclick = () => { leaveWalk(); setFlat(false); };
-$('walk').onclick = () => {
-  if (walk.on) return;
-  choose(null);
-  tween = null; isFlat = false; controls.enableRotate = true; controls.enabled = false;
+function startWalk(path, end) {
+  tools.hide(); tools.stopTour(); choose(null);
+  tween = null; drift = 0; isFlat = false; controls.enableRotate = true; controls.maxPolarAngle = 1.5; controls.enabled = false;
   for (const b of ['d2', 'd3']) $(b).setAttribute('aria-pressed', false);
   $('walk').setAttribute('aria-pressed', true);
   walk.start();
-};
-$('home').onclick = home;
+  if (path) { walk.put(...path[0], Math.atan2(path[1][0] - path[0][0], path[1][1] - path[0][1])); walk.goTo(end); tools.drawWay(path, true); }
+}
+startWalk.leave = leaveWalk;
+$('walk').onclick = () => (walk.on ? leaveWalk() : (tools.clearWay(), startWalk()));
+$('exit').onclick = () => { leaveWalk(); $('walk').focus(); };
 const zoom = (k) => { const s = now(); fly(controls.target, Math.min(controls.maxDistance, Math.max(18, s.radius * k)), s.phi, s.theta, 300); };
 $('in').onclick = () => zoom(0.7);
 $('out').onclick = () => zoom(1.4);
@@ -897,16 +910,38 @@ function size() {
   camera.updateProjectionMatrix();
   dirty = true;
 }
-const walk = createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas: groundTex.image, turf: [SAND[0][1], SAND[1][1]], G, chunks, places, blocks, inside, paint, phone, still });
+// ------------------------------------------------------------------ air, layers and tools
+
+const edgeLine = (() => { // the campus boundary, a low band of light
+  const p = [...D.campus, D.campus[0]], pos = [], idx = [];
+  p.forEach(([x, z], i) => { pos.push(x, 0.4, z, x, 3, z); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false }));
+  m.visible = false; scene.add(m); return m;
+})();
+const layers = [
+  { name: 'জায়গার নাম', on: true, set() {} }, // the first one is read by drawLabels
+  { name: 'গাছপালা', on: true, set: (v) => chunks.forEach((c) => c.layers.set(v ? 0 : 1)) },
+  { name: 'ভবন ও গেট', on: true, set: (v) => [...solid, ...signs].forEach((m) => (m.visible = v)) },
+  { name: 'পুকুর ও খাল', on: true, set: (v) => (water.visible = v) },
+  { name: 'ক্যাম্পাসের সীমানা', on: false, set: (v) => (edgeLine.visible = v) },
+];
+const air = createAir({ scene, camera, renderer, sun, fill, water, materials: [mat.acad, mat.hall, mat.mosque, mat.house], lamps, phone, still, paint });
+const walk = createWalk({ air, D, scene, camera, canvas, renderer, sun, water, far, groundCanvas: groundTex.image, turf: [SAND[0][1], SAND[1][1]], G, chunks, places, blocks, inside, paint, phone, still });
 const fit = new ResizeObserver(size);
 fit.observe(canvas);
 size();
-place(...whole(0.82, 0.12));
+place(...hero());
+const tools = createTools({ scene, camera, canvas, renderer, places, choose, fly, home, whole: () => fly(...whole(...LOW), 1300), walk, air, layers, startWalk, setFlat, still, redraw: (shadows) => { dirty = true; if (shadows) renderer.shadowMap.needsUpdate = true; } });
+let touched = performance.now(), drawn = 0; // sky, water and birds move for a while after the last touch, then rest to save battery
+for (const n of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(n, () => { touched = performance.now(); }, { passive: true });
 
 function frame(t) {
   requestAnimationFrame(frame);
+  tools.step(t);
   if (walk.on) {
     walk.update(t);
+    air.step(t, 0);
     renderer.render(scene, camera);
     drawLabels();
     return;
@@ -915,10 +950,14 @@ function frame(t) {
     const f = Math.min(1, Math.max(0, (t - tween.t0) / tween.ms)), e = f < 0.5 ? 4 * f ** 3 : 1 - (2 - 2 * f) ** 3 / 2;
     place(off.clone().lerpVectors(tween.a, tween.b, e), tween.r[0] + (tween.r[1] - tween.r[0]) * e, tween.p[0] + (tween.p[1] - tween.p[0]) * e, tween.h[0] + tween.h[1] * e);
     dirty = true;
-    if (f === 1) { tween = null; controls.enabled = true; }
+    if (f === 1) { tween = null; controls.enabled = !drift; }
+  } else if (drift) {
+    const s = now(); place(controls.target, s.radius, s.phi, s.theta + drift * Math.min(0.05, (t - drawn) / 1000)); dirty = true;
   } else if (controls.update()) dirty = true;
-  if (!dirty) return; // draw only when something changed, to save battery
-  dirty = false;
+  const alive = !still && !document.hidden && !isFlat && (t - touched < (phone ? 25000 : 90000) || air.rain || tools.busy);
+  if (!dirty && !(alive && t - drawn > 30)) return; // draw only when something changed, to save battery
+  dirty = false; drawn = t;
+  air.step(t, now().radius);
   controls.target.x = Math.min(330, Math.max(-330, controls.target.x));
   controls.target.z = Math.min(330, Math.max(-430, controls.target.z));
   renderer.render(scene, camera);
@@ -928,4 +967,4 @@ requestAnimationFrame(frame);
 document.fonts.ready.then(() => { places.forEach((pl) => (pl.w = 0)); dirty = true; });
 $('wait').hidden = true;
 tellApp('ready');
-window.campus3d = { walk, renderer, scene, camera, controls, places, choose, setFlat, home, redraw: () => (dirty = true) };
+window.campus3d = { air, tools, fly, walk, renderer, scene, camera, controls, places, choose, setFlat, home, redraw: () => (dirty = true) };

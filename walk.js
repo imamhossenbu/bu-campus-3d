@@ -5,9 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const $ = (id) => document.getElementById(id);
 const START = [45.4, 191.4]; // on Bhola Road, just outside gate 1
 const TOUR = ['বাস ডিপো', 'শহীদ মিনার', 'সুফিয়া কামাল চত্বর', 'শিক্ষক কোয়ার্টার', 'মুক্তমঞ্চ', 'একতলা ক্লাসরুম', 'ভিসির বাসভবন', 'গেট নম্বর ৩ (প্রধান গেট)', 'পতাকা চত্বর', 'কেন্দ্রীয় লাইব্রেরি ও মেডিকেল সেন্টার', 'গেট নম্বর ১'];
-const HAZE = 0xd3e0e6;
 
-export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far, groundCanvas, turf, G, chunks, places, blocks, inside, paint, phone, still }) {
+export function createWalk({ air, D, scene, camera, canvas, renderer, sun, water, far, groundCanvas, turf, G, chunks, places, blocks, inside, paint, phone, still }) {
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
   const seg = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
   const edge = (p, x, y) => p.reduce((m, a, i) => Math.min(m, seg(x, y, a, p[(i + 1) % p.length])), Infinity);
@@ -64,6 +63,15 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     return { dist, prev };
   }
   const nearest = (x, y, ok = () => true) => { let b = -1, m = Infinity; nodes.forEach((n, i) => { const d = Math.hypot(n[0] - x, n[1] - y); if (d < m && ok(i)) { m = d; b = i; } }); return b; };
+  let whole = null; // the roads that hang together; a few painted stubs do not
+  /** The road from the door of one place to the door of another. */
+  function wayBetween(a, b) {
+    whole ??= explore(nearest(START[0], START[1])).dist;
+    const door = (pl) => { let to = -1, m = Infinity; nodes.forEach((n, i) => { if (whole[i] === Infinity) return; const d = pl.k === 'gate' || inside(pl.p, n[0], n[1]) ? Math.hypot(n[0] - pl.x, n[1] - pl.z) : edge(pl.p, n[0], n[1]); if (d < m) { m = d; to = i; } }); return to; };
+    const { prev } = explore(door(a)), path = [];
+    for (let i = door(b); i >= 0; i = prev[i]) path.unshift([nodes[i][0], nodes[i][1]]);
+    return path;
+  }
   function routeTo(pl) {
     const { dist, prev } = explore(nearest(pos.x, pos.z));
     // the closest point of the road that can be reached and is a few steps from the wall
@@ -80,7 +88,6 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   const limb = (r0, r1, len, color) => [paintGeo(new THREE.CylinderGeometry(r0, r1, len, 10).translate(0, -len / 2, 0), color), ball(0, 0, 0, r0, r0, r0, color)];
   const cloth = new THREE.MeshLambertMaterial({ vertexColors: true });
   const shade = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: paint(128, 128, (g) => { const s = g.createRadialGradient(64, 64, 4, 64, 64, 62); s.addColorStop(0, 'rgba(20,28,18,.62)'); s.addColorStop(0.55, 'rgba(20,28,18,.36)'); s.addColorStop(1, 'rgba(20,28,18,0)'); g.fillStyle = s; g.fillRect(0, 0, 128, 128); }) });
-  const sunTurn = Math.atan2(330, -330); // shadows fall away from the sun
   function person({ shirt, legs, skin = 0x9a6a48, hair = 0x17120f, bag, kameez }) {
     const root = new THREE.Group(), body = new THREE.Group(), mesh = (list) => new THREE.Mesh(mergeGeometries(list), cloth);
     const profile = (kameez ? [[0.23, -0.42], [0.2, -0.1], [0.15, 0.14], [0.18, 0.36], [0.19, 0.46], [0.1, 0.55], [0.05, 0.58]] : [[0.155, -0.08], [0.16, 0], [0.155, 0.12], [0.185, 0.34], [0.195, 0.45], [0.11, 0.55], [0.055, 0.58]]).map(([x, y]) => new THREE.Vector2(x, y));
@@ -114,7 +121,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
         joints.foreL.rotation.x = joints.foreR.rotation.x = run ? -1.3 : -0.22 - a * 0.25;
         body.position.y = 0.93 - Math.abs(sin) * a * 0.07;
         body.rotation.x = run ? 0.12 : 0.02;
-        shadow.rotation.y = sunTurn - root.rotation.y;
+        shadow.rotation.y = air.turn - root.rotation.y; shadow.visible = air.when !== 'night' && !air.rain;
       },
     };
   }
@@ -151,21 +158,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   }
   const swing = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
 
-  // ---------------------------------------------------------------- sky, leaves and grass close to the walker
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: paint(2048, 1024, (g, w, h) => {
-    const s = g.createLinearGradient(0, 0, 0, h / 2); s.addColorStop(0, '#3f7fc0'); s.addColorStop(0.55, '#86b4d9'); s.addColorStop(0.9, '#cbdde6'); s.addColorStop(1, '#d3e0e6');
-    g.fillStyle = s; g.fillRect(0, 0, w, h);
-    for (let c = 0; c < 26; c++) {
-      const x = hash(c, 1) * w, y = h * (0.2 + hash(c, 2) * 0.23), size = 24 + hash(c, 3) * 60;
-      for (let i = 0; i < 46; i++) {
-        const u = x + (hash(c, i + 9) - 0.5) * size * 4.4, v = y - hash(i, c + 5) * size * 0.55 * (1 - Math.abs(u - x) / (size * 2.4)), r = size * (0.2 + hash(i, c) * 0.4);
-        for (const o of [-w, 0, w]) { const f = g.createRadialGradient(u + o, v, 0, u + o, v, r); f.addColorStop(0, 'rgba(255,255,255,.34)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(u + o - r, v - r, r * 2, r * 2); }
-      }
-    }
-  }) }));
-  sky.renderOrder = -1; sky.visible = false; sky.frustumCulled = false;
-  scene.add(sky);
-
+  // ---------------------------------------------------------------- leaves and grass close to the walker
   const leafMap = paint(256, 256, (g) => {
     for (let i = 0; i < 150; i++) {
       const a = hash(i, 3) * 6.3, d = Math.sqrt(hash(i, 4)) * 96, l = 15 + hash(i, 5) * 13, t = 0.5 + hash(i, 6) * 0.5;
@@ -243,9 +236,8 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
   }
   const wide = { ...['left', 'right', 'top', 'bottom', 'near', 'far'].reduce((a, k) => ({ ...a, [k]: sun.shadow.camera[k] }), {}) }, wideBias = sun.shadow.normalBias;
   function light(x, z, box, bias) {
-    sun.target.position.set(x, 0, z); sun.position.set(x - 330, 520, z + 330);
     Object.assign(sun.shadow.camera, box); sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.normalBias = bias; renderer.shadowMap.needsUpdate = true;
+    sun.shadow.normalBias = bias; air.light(x, z);
   }
 
   // ---------------------------------------------------------------- moving
@@ -323,17 +315,16 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
       camera.position.set(pos.x - cx * reach - cz * 0.45, Math.max(0.35, 1.75 - cy * reach), pos.z - cz * reach + cx * 0.45);
     }
     camera.lookAt(camera.position.x + cx, camera.position.y + cy, camera.position.z + cz);
-    sky.position.set(camera.position.x, 0, camera.position.z);
   }
   function start() {
     if (on) return;
     on = true; last = 0; seenAt = -1e9; slow = 20;
     soil ??= (() => { const c = document.createElement('canvas'); c.width = G.w; c.height = G.h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(groundCanvas, 0, 0, G.w, G.h); return g.getImageData(0, 0, G.w, G.h).data; })();
-    Object.assign(before, { near: camera.near, far: camera.far, fov: camera.fov, bg: scene.background, fog: scene.fog });
+    Object.assign(before, { near: camera.near, far: camera.far, fov: camera.fov });
     Object.assign(camera, { near: 0.12, far: 1000, fov: 58 }); camera.updateProjectionMatrix();
-    scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 70, 460);
+    air.setWalking(true);
     water.position.y = -0.24; far.position.y = -0.4;
-    sky.visible = leaves.visible = plumes.visible = grass.visible = true; me.root.visible = true;
+    leaves.visible = plumes.visible = grass.visible = true; me.root.visible = true;
     lastNear[0] = lastSun[0] = 1e9;
     others.forEach((p) => sendOut(p, 12));
     document.body.classList.add('walking');
@@ -345,8 +336,8 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     if (!on) return;
     on = false; keys.clear(); stick.x = stick.y = 0;
     Object.assign(camera, { near: before.near, far: before.far, fov: before.fov }); camera.updateProjectionMatrix();
-    scene.background = before.bg; scene.fog = before.fog; water.position.y = 0; far.position.y = -1.5;
-    sky.visible = leaves.visible = plumes.visible = grass.visible = me.root.visible = false;
+    air.setWalking(false); water.position.y = 0; far.position.y = -1.5;
+    leaves.visible = plumes.visible = grass.visible = me.root.visible = false;
     others.forEach((p) => (p.root.visible = false)); chunks.forEach((c) => (c.visible = true));
     light(0, 0, wide, wideBias);
     document.body.classList.remove('walking');
@@ -376,6 +367,6 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
     get on() { return on; }, inSight, start, stop, update,
     goTo(pl) { goal = pl; touring = false; setAuto(true); },
     get state() { return { x: pos.x, z: pos.z, yaw, goal: goal?.name, left: path.length, speed, slow, ratio, nodes: nodes.length }; },
-    put(x, z, a) { pos.set(x, 0, z); yaw = me.root.rotation.y = a; if (auto && goal) head(goal, touring); }, routeTo, blocked, setAuto,
+    put(x, z, a) { pos.set(x, 0, z); yaw = me.root.rotation.y = a; if (auto && goal) head(goal, touring); }, routeTo, wayBetween, blocked, setAuto,
   };
 }
