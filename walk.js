@@ -272,7 +272,7 @@ export function createWalk({ D, scene, camera, canvas, renderer, sun, water, far
       for (let k = 1; k < l; k += step) {
         const x = from.x + (dx * k) / l, z = from.z + (dz * k) / l;
         if (inside(pl.p, x, z) || (pl.p2 && inside(pl.p2, x, z))) return true;
-        if (walls.some((p) => inside(p, x, z)) || places.some((q) => q !== pl && q.k === 'cauni' && inside(q.p, x, z))) return false;
+        if (walls.some((p) => inside(p, x, z))) return false;
       }
       return true;
     }).slice(0, 5).map((a) => a[1]));

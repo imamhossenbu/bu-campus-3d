@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWalk } from './walk.js?v=4';
+import { createWalk } from './walk.js?v=5';
 
 const D = window.CAMPUS;
 const $ = (id) => document.getElementById(id);
@@ -61,6 +61,10 @@ const tile = (w, h, draw) => {
 
 const WALL = phone ? 256 : 512; // sharp enough to walk past
 const bay = (draw) => tile(WALL, WALL, (g) => { g.scale(WALL / 128, WALL / 128); draw(g); });
+const bricks = (g) => {
+  g.fillStyle = '#c9a894'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 32; y++) for (let x = -1; x < 8; x++) { const t = rnd(); g.fillStyle = `rgb(${188 + t * 18},${117 + t * 15},${95 + t * 13})`; g.fillRect(x * 16 + (y % 2) * 8 + 0.35, y * 4 + 0.35, 15.3, 3.3); }
+};
 /** One bay of one floor; walls repeat it. The left edge is plain wall. */
 const wallTex = {
   acad: bay((g) => { // orange tiles, arched windows
@@ -85,6 +89,13 @@ const wallTex = {
     g.fillStyle = '#7f9a9c'; g.fillRect(74, 52, 34, 34);
     g.fillStyle = '#d29a89'; g.fillRect(62, 84, 58, 30);
     g.fillStyle = '#9c5f53'; for (let x = 68; x < 116; x += 9) g.fillRect(x, 90, 4, 18);
+  }),
+  mosque: bay((g) => { // reddish brick with pale joints, white window under a shallow pointed arch
+    bricks(g);
+    g.fillStyle = '#9c5e4a'; g.beginPath(); g.moveTo(24, 50); g.lineTo(24, 42); g.lineTo(64, 22); g.lineTo(104, 42); g.lineTo(104, 50); g.fill();
+    g.fillStyle = '#5b3a30'; g.beginPath(); g.moveTo(34, 50); g.lineTo(34, 46); g.lineTo(64, 31); g.lineTo(94, 46); g.lineTo(94, 50); g.fill();
+    g.fillStyle = '#eef0ee'; g.fillRect(34, 50, 60, 50); g.fillStyle = '#54707a'; g.fillRect(38, 54, 52, 42);
+    g.fillStyle = '#eef0ee'; g.fillRect(62, 54, 4, 42);
   }),
   house: bay((g) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
@@ -272,7 +283,7 @@ scene.add(water);
 // ------------------------------------------------------------------ buildings
 
 const FLOOR = 3.4, BAY = 3.6;
-const parts = { acad: [], hall: [], house: [], roof: [], plain: [] };
+const parts = { acad: [], hall: [], mosque: [], house: [], roof: [], plain: [] };
 const area = (p) => p.reduce((s, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return s + x * v - u * y; }, 0) / 2;
 
 function tint(geo, color) {
@@ -326,6 +337,7 @@ const dome = (x, y, z, r, color) => { add(new THREE.CylinderGeometry(r * 1.02, r
 
 const houseTint = [0xf4efe4, 0xe9dcc4, 0xdfe7e4, 0xf0d9c8, 0xe6e4da, 0xd9e2cf, 0xf6e7b8];
 const places = [];
+const later = []; // signs that need helpers defined further down
 const blocks = []; // [x, z, radius] of things a walker goes around
 
 for (const b of D.buildings) {
@@ -350,11 +362,11 @@ for (const b of D.buildings) {
     const main = b.k === 'acad' || b.k === 'hall', mosque = b.k === 'mosque';
     if (mosque) h = 9.5;
     if (b.k === 'small' || b.k === 'class') h = 4.2;
-    const kind = main ? b.k : 'house';
-    const tone = main ? 0xffffff : b.k === 'villa' ? 0xe98a5c : b.k === 'quarter' ? 0xeed9bd : b.k === 'class' ? 0xf0e2c8 : mosque ? 0xf0dcc6 : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
+    const kind = main || mosque ? b.k : 'house';
+    const tone = main ? 0xffffff : b.k === 'villa' ? 0xe98a5c : b.k === 'quarter' ? 0xeed9bd : b.k === 'class' ? 0xf0e2c8 : mosque ? 0xffffff : b.k === 'small' ? 0xf3e6d2 : pick(houseTint);
     walls(p, h, mosque ? 2 : b.l, kind, tone);
     roof(p, h, main ? 0xffffff : pick([0xffffff, 0xf1ece0, 0xe4e0d6]));
-    const rim = b.k === 'acad' ? 0xd9793f : b.k === 'villa' ? 0xdb7a4e : b.k === 'hall' ? 0xb06f60 : mosque ? 0xefe6d8 : 0xe9e5db;
+    const rim = b.k === 'acad' ? 0xd9793f : b.k === 'villa' ? 0xdb7a4e : b.k === 'hall' ? 0xb06f60 : mosque ? 0xb06a53 : 0xe9e5db;
     parapet(p, h - 0.1, main ? 0.4 : 0.28, main ? 1.1 : 0.7, rim);
     if (main) parapet(p, h - 0.35, 1.5, 0.4, rim);
     if (b.n || main) parapet(p, 0, 0.45, 0.55, 0x9b958a); // plinth
@@ -367,7 +379,28 @@ for (const b of D.buildings) {
       if (rnd() < 0.5) { const r = spot(p, 2.2); if (r) box(3.2, 2.6, 3.2, r[0], h, r[1], tone); }
     }
     if (b.n.includes('মন্দির')) { add(new THREE.ConeGeometry(8, 2, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 1.2, cy), 0x1f9a68); add(new THREE.ConeGeometry(3.4, 6, 4, 1).rotateY(Math.PI / 4).translate(cx, h + 4.2, cy), 0x1f9a68); h += 7; }
-    if (mosque) { dome(-129, h, 230, 4.6, 0xd98a5f); dome(-124, h, 212, 2.6, 0xd98a5f); dome(-114.6, h, 233.8, 2.4, 0xd98a5f); dome(-125, h, 247, 2.5, 0xd98a5f); h += 7; }
+    if (mosque) {
+      dome(-129.4, h, 229.4, 4.6, 0xd08a62); dome(-125, h, 246.6, 2.4, 0xd08a62);
+      const c = 0xb06a53;
+      p.forEach(([x, z], i) => { // pierced parapet
+        const [u, v] = p[(i + 1) % p.length], l = Math.hypot(u - x, v - z), t = -Math.atan2(v - z, u - x);
+        if (l < 0.3) return;
+        box(l + 0.3, 0.4, 0.3, (x + u) / 2, h + 1.5, (z + v) / 2, c, t);
+        for (let k = 0, q = Math.max(1, Math.round(l / 1.4)); k <= q; k++) box(0.55, 0.95, 0.28, x + ((u - x) * k) / q, h + 0.58, z + ((v - z) * k) / q, c, t);
+      });
+      // the arched entrance with the name, facing the road
+      const front = new THREE.Shape([[-5, 0], [5, 0], [5, 8.2], [-5, 8.2]].map((q) => new THREE.Vector2(...q))), hole = new THREE.Path();
+      hole.moveTo(-3.7, 0); hole.lineTo(-3.7, 3.5); hole.quadraticCurveTo(-1.6, 5.2, 0, 5.3); hole.quadraticCurveTo(1.6, 5.2, 3.7, 3.5); hole.lineTo(3.7, 0); front.holes.push(hole);
+      const t = tile(512, 512, (g) => { g.scale(4, 4); bricks(g); }); t.repeat.set(1 / 3.6, 1 / 3.6);
+      const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(front, { depth: 0.6, bevelEnabled: false, curveSegments: 16 }).rotateY(Math.PI / 2).translate(-109.6, 0, 233.9), new THREE.MeshLambertMaterial({ map: t }));
+      arch.castShadow = arch.receiveShadow = true; scene.add(arch);
+      box(2.2, 0.4, 10, -110.4, 7.8, 233.9, c); for (const z of [229.1, 238.7]) box(2.2, 7.8, 0.4, -110.4, 0, z, c);
+      box(0.12, 4, 6, -111.1, 0.6, 233.9, 0x2e2a28); for (let z = 231.1; z <= 236.8; z += 0.28) box(0.05, 3.6, 0.05, -111, 0.6, z, 0xd9d2ba); // folding gate
+      for (let i = 0; i < 4; i++) box(2.6 - i * 0.4, 0.15, 7.2, -110 + 0.35 - i * 0.2, i * 0.15, 233.9, i % 2 ? 0x6f7880 : 0x5f676e);
+      later.push(() => { const m = sign('কেন্দ্রীয় জামে মসজিদ, বরিশাল বিশ্ববিদ্যালয়', 8.6, 0.95, '#e6eef6'); m.position.set(-108.97, 6.5, 233.9); m.rotation.y = Math.PI / 2; scene.add(m); signs.push(m); });
+      for (const z of [229.5, 238.3]) blocks.push([-110, z, 0.9]);
+      h += 7;
+    }
   }
   if (b.k === 'kiosk') blocks.push([cx, cy, 0.4]);
   if (b.k === 'stage') blocks.push([cx, cy, 6.6]);
@@ -402,6 +435,7 @@ function sign(text, w, h, ink, plate) {
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: !plate, polygonOffset: true, polygonOffsetFactor: -2 }));
 }
+later.forEach((f) => f());
 const RED = 0xc8643a, WHITE = 0xf6f3ec, IRON = 0x2b2f31;
 for (const gate of GATES) {
   const at = new THREE.Matrix4().makeRotationY(gate.turn).setPosition(gate.x, 0, gate.z);
@@ -541,15 +575,6 @@ for (let x = -153; x <= -124; x += 3.2) { // red and green posts with white head
   for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8).translate(x, 0.11 + i * 0.22, 2.6), [0xf4f1e8, 0xc02a2a, 0x1d7a4b, 0xc02a2a][i]);
   add(new THREE.SphereGeometry(0.15, 10, 8).translate(x, 1, 2.6), 0xffffff);
 }
-{ // blue vaulted shelter with benches on the west side of the central field
-  const at = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(47.5, 0, -52), b = (x, y, z, w, h, dd, c) => add(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z).applyMatrix4(at), c);
-  b(0, 0, 0, 6.4, 0.2, 2.6, 0xb9b3a6);
-  for (const x of [-2.9, -1, 1, 2.9]) { b(x, 0.2, 0.95, 0.09, 2.5, 0.09, 0xb8bcbc); b(x, 0.2, -1, 0.09, 1.7, 0.09, 0xb8bcbc); }
-  b(0, 0.6, -0.6, 6, 0.08, 0.5, 0x8a8f90); b(0, 1.05, -0.9, 6, 0.08, 0.06, 0xb8bcbc);
-  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 1.45; add(new THREE.BoxGeometry(6.5, 0.05, 0.42).rotateX(a - 1.45).translate(0, 1.85 + Math.sin(a) * 1.05, -1.15 + (1 - Math.cos(a)) * 2.5).applyMatrix4(at), 0x2f7fd6); }
-  for (const z of [-54.5, -52, -49.5]) blocks.push([47.5, z, 1.4]);
-  places.push({ name: 'যাত্রী ছাউনি', note: 'কেন্দ্রীয় মাঠের পশ্চিম পাশে, বসার জায়গা', x: 47.5, z: -52, y: 3.2, k: 'cauni', l: 0, p: [[45.8, -55.4], [49.2, -55.4], [49.2, -48.6], [45.8, -48.6]] });
-}
 for (const [x, z, t] of [[84, -88, 0], [90, -7, Math.PI]]) { // goal posts
   const at = new THREE.Matrix4().makeRotationY(t).setPosition(x, 0, z), rod = (w, h, dd, a, y, c) => add(new THREE.BoxGeometry(w, h, dd).translate(a, y, c).applyMatrix4(at), 0xf7f7f4);
   for (const s of [-2.6, 2.6]) { rod(0.1, 2.2, 0.1, s, 1.1, 0); rod(0.05, 1.8, 0.05, s, 0.9, -1.5); rod(0.05, 0.05, 1.5, s, 1.95, -0.75); }
@@ -601,6 +626,7 @@ for (const [x, z, t, c] of [[-180.4, 48, 1.5, 0xf2f2ee], [-165, 180, 1.55, 0x2d6
 const mat = {
   acad: new THREE.MeshLambertMaterial({ map: wallTex.acad, vertexColors: true }),
   hall: new THREE.MeshLambertMaterial({ map: wallTex.hall, vertexColors: true }),
+  mosque: new THREE.MeshLambertMaterial({ map: wallTex.mosque, vertexColors: true }),
   house: new THREE.MeshLambertMaterial({ map: wallTex.house, vertexColors: true }),
   roof: new THREE.MeshLambertMaterial({ map: roofTex, vertexColors: true }),
   plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
@@ -754,7 +780,7 @@ function setFlat(v) {
 
 const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 const about = { villa: 'উপাচার্যের বাসভবন', quarter: 'শিক্ষকদের আবাসন', class: 'ভিসির বাসভবনের পাশে, ১ তলা', acad: 'ভবন', hall: 'আবাসিক হল', mosque: 'মসজিদ', small: 'স্থাপনা', shed: 'বাস রাখার জায়গা', stage: 'খোলা মঞ্চ', kiosk: 'চত্বর', minar: 'কেন্দ্রীয় মাঠের পাশে', field: 'মাঠ' };
-const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, cauni: 4, stage: 4, small: 5, kiosk: 6 };
+const rank = { villa: 1, quarter: 1, class: 2, acad: 1, hall: 0, mosque: 2, gate: 0, minar: 3, flag: 3, field: 3, shed: 3, stop: 4, stage: 4, small: 5, kiosk: 6 };
 places.sort((a, b) => rank[a.k] - rank[b.k] || a.z - b.z); // of two neighbours the northern name goes above, the southern below
 places.forEach((pl, i) => {
   pl.el = document.createElement('button');
