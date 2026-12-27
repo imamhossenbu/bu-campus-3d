@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createAir } from './air.js?v=11';
-import { createTools } from './tools.js?v=11';
-import { createWalk } from './walk.js?v=11';
+import { createAir } from './air.js?v=12';
+import { createTools } from './tools.js?v=12';
+import { createWalk } from './walk.js?v=12';
 
 tellApp('start'); // every file has arrived
 
@@ -862,10 +862,18 @@ function drawLabels() {
 // ------------------------------------------------------------------ taps and buttons
 
 const ray = new THREE.Raycaster();
-let down = null;
-canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY, e.timeStamp]; });
+let down = null, named = null;
+canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY, performance.now()]; });
+// a drag, pinch or wheel that starts on a name moves the map too; a short tap still opens the place
+$('labels').addEventListener('pointerdown', (e) => {
+  if (e.isPrimary) named = places.find((pl) => pl.el.contains(e.target)) ?? null;
+  canvas.dispatchEvent(new PointerEvent('pointerdown', e));
+});
+$('labels').addEventListener('wheel', (e) => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
 canvas.addEventListener('pointerup', (e) => {
-  if (walk.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7 || e.timeStamp - down[2] > 500) return;
+  const name = named; named = null;
+  if (name && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 7 && performance.now() - down[2] <= 500) return choose(name);
+  if (walk.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7 || performance.now() - down[2] > 500) return;
   const b = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), camera);
   const hit = ray.intersectObjects([...solid, ...signs, ground], false)[0]?.point;
