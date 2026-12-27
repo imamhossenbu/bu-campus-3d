@@ -1,4 +1,19 @@
+<div align="center">
+
+<img src="docs/images/cover.webp" width="100%" alt="BU Campus 3D screenshots">
+
 # BU Campus 3D
+
+**An interactive 3D map of the University of Barishal, with a walking mode**
+
+<img src="https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js">
+<img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="JavaScript">
+
+<a href="https://imamhossenbu.github.io/bu-campus-3d/"><b>Live site</b></a>
+
+</div>
+
+---
 
 বরিশাল বিশ্ববিদ্যালয় ক্যাম্পাসের 3D ম্যাপ (পরীক্ষামূলক)।
 
